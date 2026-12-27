@@ -10,12 +10,15 @@ You do this once, in a browser. The free plan is enough. No Edge Functions, Real
 
 ## 2. Create the database
 
-Open **SQL Editor**. Paste and run these four files, one at a time, in this order. Each must finish without an error before you run the next.
+Open **SQL Editor**. Paste and run these five files, one at a time, in this order. Each must finish without an error before you run the next.
 
 1. [`20260101000001_schema.sql`](../supabase/migrations/20260101000001_schema.sql): tables and rules
 2. [`20260101000002_security.sql`](../supabase/migrations/20260101000002_security.sql): who may read and change what
 3. [`20260101000003_worker_functions.sql`](../supabase/migrations/20260101000003_worker_functions.sql): used by your computers
 4. [`20260101000004_owner_functions.sql`](../supabase/migrations/20260101000004_owner_functions.sql): used by the dashboard
+5. [`20260101000005_queue_start_date.sql`](../supabase/migrations/20260101000005_queue_start_date.sql): lets you set a queue's earliest start
+
+When you update later, run only the files that are new since your last update, before you deploy the new dashboard.
 
 <details>
 <summary>Alternative: the Supabase command line</summary>

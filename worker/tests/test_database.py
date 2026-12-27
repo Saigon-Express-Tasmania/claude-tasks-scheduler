@@ -348,6 +348,27 @@ def test_scheduled_tasks_and_queues_wait_for_server_time(setup):
     assert claim(worker)["task"]["task_id"] == task
 
 
+def test_earliest_start_is_a_setting_that_pausing_keeps(setup):
+    owner, _, worker, project = setup
+    future = "2998-01-01T00:00:00+00:00"
+    queue = owner.queue(project, scheduled_at=future)
+    first, second = owner.tasks(project, queue, 2)
+    assert owner.row("queues", queue)["status"] == "draft"  # setting a date starts nothing
+    owner.api.rpc("start_queue", p_queue_id=queue, p_scheduled_at=future)
+    for action in ("pause_queue", "resume_queue"):
+        owner.api.rpc(action, p_queue_id=queue)
+        assert claim(worker)["task"] is None
+        assert owner.row("queues", queue)["scheduled_at"].startswith("2998-01-01")
+    owner.api.patch("queues", queue, scheduled_at=None)
+    job = claim(worker)["task"]
+    assert job["task_id"] == first
+    owner.api.patch("queues", queue, scheduled_at=future)  # the current task goes on, the next one waits
+    complete(worker, job)
+    assert claim(worker)["task"] is None
+    assert "queue_scheduled" in [r["code"] for r in owner.api.rpc("get_task_wait_reasons", p_task_id=second)]
+    assert worker.patch("queues", queue, scheduled_at=None) == []  # only the owner may change it
+
+
 def test_time_windows_and_quiet_hours(setup):
     owner, _, worker, project = setup
     sql = owner.stack.sql

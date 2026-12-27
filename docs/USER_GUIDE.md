@@ -45,6 +45,7 @@ Write release notes ...
 | Pause for review | Waits for you to look at the result |
 
 - **Pause** lets the current task finish and starts nothing new. **Stop task** on the task itself ends it.
+- **Earliest start:** in the queue's **Settings**, choose the earliest date and time for the queue. The queue still has to be started. Then it waits for that time by itself, and pausing or resuming keeps the date. To begin sooner, choose **Start now, ignore the date** in the queue's menu.
 - You can add, edit and reorder tasks that have not started while the queue is running. Drag the handle, or focus it and use Space and the arrow keys.
 - Tasks added to a started queue are drafts until you press **Start drafts** or **Queue task**.
 - **Tasks at once** above 1 gives up the strict order. The project and the machine have their own limits, and both are 1 by default, because parallel tasks would edit the same files.

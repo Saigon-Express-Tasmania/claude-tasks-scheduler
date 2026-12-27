@@ -218,3 +218,39 @@ test('full access is shown and works in a directory that is not listed', async (
   await expect.poll(async () => (await sql('select status from public.tasks where id = $1', task))[0].status, { timeout: 20_000 }).toBe('completed')
   expect(machine.calls()[0].cwd).toBe(directory)
 })
+
+test('a queue keeps its earliest start when it is started, paused and resumed', async ({ page, owner, machine }) => {
+  const { project } = await setUpProject(owner, machine)
+  await machine.start()
+  await login(page, owner, '/queues')
+  await page.getByRole('button', { name: 'New queue' }).first().click()
+  await page.getByLabel('Name', { exact: true }).fill('Holiday sprint')
+  await page.getByRole('switch', { name: 'Set an earliest start' }).click()
+  await page.getByLabel('Not before').fill('2020-01-01T09:00')
+  await expect(page.getByText('Choose a time in the future.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Create queue' })).toBeDisabled()
+  await page.getByLabel('Not before').fill('2031-05-04T09:00')
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/start-form.png` })
+  await page.getByRole('button', { name: 'Create queue' }).click()
+  await expect(page.getByText('Start the queue so that it can begin at that time.')).toBeVisible()
+
+  const queue = page.url().split('/').at(-1)!
+  const row = async () => (await sql('select status, scheduled_at from public.queues where id = $1', queue))[0]
+  const date = (await row()).scheduled_at
+  expect(date).toContain('2031-05-04')
+  const task = await addTask(owner, project, 'First', 'Do something', { queue_id: queue })
+  await page.reload()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page.getByText('begins by itself at that time')).toBeVisible()
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await expect(page.getByText('Resume the queue so that it can begin at that time.')).toBeVisible()
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/start-paused.png` })
+  await page.getByRole('button', { name: 'Resume', exact: true }).click()
+  await expect(page.getByText('begins by itself at that time')).toBeVisible()
+  expect(await row()).toEqual({ status: 'active', scheduled_at: date })
+  expect(machine.calls()).toHaveLength(0)
+
+  await page.getByRole('button', { name: 'Queue actions' }).click()
+  await page.getByRole('menuitem', { name: 'Start now, ignore the date' }).click()
+  await expect.poll(async () => (await sql('select status from public.tasks where id = $1', task))[0].status, { timeout: 20_000 }).toBe('completed')
+})

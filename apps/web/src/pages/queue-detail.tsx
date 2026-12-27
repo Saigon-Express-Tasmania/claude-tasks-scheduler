@@ -44,19 +44,22 @@ function Detail({ queue }: { queue: QueueOverview }) {
   const remove = useAction(() => deleteRow('queues', queue.id), 'Deleted')
   const busy = [start, pause, resume, cancel, archive, remove].some((m) => m.isPending)
   const held = queue.status === 'paused' || queue.status === 'stopped'
-  const startable = queue.status === 'draft' || queue.status === 'completed' || (queue.status === 'active' && (queue.drafts > 0 || Boolean(queue.scheduled_at && Date.parse(queue.scheduled_at) > Date.now())))
+  const notBefore = queue.scheduled_at && Date.parse(queue.scheduled_at) > Date.now() ? queue.scheduled_at : null
+  const waiting = queue.status === 'active' && notBefore !== null
+  const startable = queue.status === 'draft' || queue.status === 'completed' || (queue.status === 'active' && queue.drafts > 0)
 
   return (
     <Page title={queue.name} back={{ to: '/queues', label: 'Queues' }}
       meta={<><QueueBadge queue={queue} /><Link to={`/projects/${queue.project_id}`} className="hover:text-foreground">{queue.project_name}</Link><Link to={`/machines/${queue.worker_id}`} className="hover:text-foreground">{queue.worker_name}</Link></>}
       actions={queue.status === 'archived' ? <Button variant="outline" disabled={busy} onClick={() => archive.mutate(false)}>Restore</Button> : <>
         {queue.status === 'active' && <Button variant="outline" disabled={busy} onClick={() => pause.mutate()}><Pause />Pause</Button>}
-        {startable && <Button variant="outline" disabled={busy || !queue.total} onClick={() => setDialog('schedule')}><CalendarClock />Schedule</Button>}
+        {(startable || waiting) && <Button variant="outline" disabled={busy || !queue.total} onClick={() => setDialog('schedule')}><CalendarClock />Schedule</Button>}
         {held && <Button disabled={busy} onClick={() => resume.mutate()}><Play />{queue.pause_reason === 'usage_limit' ? 'Try now' : 'Resume'}</Button>}
-        {startable && <Button disabled={busy || !queue.total} onClick={() => start.mutate(null)}><Play />{queue.status === 'active' && queue.drafts ? 'Start drafts' : 'Start now'}</Button>}
+        {startable && <Button disabled={busy || !queue.total} onClick={() => start.mutate(notBefore)}><Play />{queue.status === 'active' ? 'Start drafts' : notBefore ? 'Start' : 'Start now'}</Button>}
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Queue actions"><Ellipsis /></Button></DropdownMenuTrigger>
           <DropdownMenuContent>
+            {notBefore && (startable || waiting || queue.pause_reason === 'manual') && <DropdownMenuItem disabled={busy || !queue.total} onSelect={() => start.mutate(null)}><Play />Start now, ignore the date</DropdownMenuItem>}
             <DropdownMenuItem onSelect={() => setDialog('edit')}><Settings2 />Settings</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setDialog('import')}><FileUp />Import Markdown</DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -75,11 +78,17 @@ function Detail({ queue }: { queue: QueueOverview }) {
             : queue.failed ? 'Open the task marked below, then retry or skip it to continue.' : 'Nothing new starts until you resume it.'}</p>
         </Notice>
       )}
+      {notBefore && queue.status !== 'archived' && (
+        <Notice tone="waiting">
+          <p className="font-medium">Not before {formatDateTime(notBefore, zone)}</p>
+          <p className="mt-0.5 text-muted-foreground">{waiting ? 'The queue is started and begins by itself at that time.' : held ? 'Resume the queue so that it can begin at that time.' : 'Start the queue so that it can begin at that time.'}</p>
+        </Notice>
+      )}
       <Card className="grid gap-4 p-4">
         <QueueTrack queue={queue} />
         <Facts items={[
           ['Progress', `${queue.completed} of ${queue.total} completed`],
-          ['Start', queue.scheduled_at ? formatDateTime(queue.scheduled_at, zone) : queue.started_at ? formatDateTime(queue.started_at, zone) : 'Not scheduled'],
+          [notBefore ? 'Earliest start' : 'Start', queue.scheduled_at ? formatDateTime(queue.scheduled_at, zone) : queue.started_at ? formatDateTime(queue.started_at, zone) : 'Not scheduled'],
           ['If a task fails', FAILURE_POLICIES[queue.failure_policy].label],
           ['Runs at once', queue.max_concurrency === 1 ? 'One task, in order' : `Up to ${queue.max_concurrency}`],
           ['Daily window', queue.window_start ? `${queue.window_start.slice(0, 5)}–${queue.window_end!.slice(0, 5)}` : 'Any time'],

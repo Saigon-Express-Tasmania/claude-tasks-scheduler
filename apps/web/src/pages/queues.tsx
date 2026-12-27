@@ -8,7 +8,8 @@ import { Field, Input, Select, SwitchField, Textarea } from '@/components/ui/for
 import { Dialog } from '@/components/ui/overlay'
 import { Tabs } from '@/components/ui/tabs'
 import { useUserId } from '@/lib/auth'
-import { insertRow, updateRow, useAction, useProjects, useQueues } from '@/lib/query'
+import { formatDateTime, utcToZoned, zonedToUtc } from '@/lib/format'
+import { insertRow, updateRow, useAction, useProjects, useQueues, useTimezone } from '@/lib/query'
 import type { FailurePolicy, QueueOverview } from '@/lib/types'
 
 export const FAILURE_POLICIES: Record<FailurePolicy, { label: string; hint: string }> = {
@@ -27,17 +28,22 @@ export function QueueForm({ queue, onClose, projectId }: { queue?: QueueOverview
     name: queue?.name ?? '', description: queue?.description ?? '', project_id: queue?.project_id ?? projectId ?? '', failure_policy: queue?.failure_policy ?? 'stop' as FailurePolicy,
     max_concurrency: queue?.max_concurrency ?? 1, window_start: queue?.window_start?.slice(0, 5) ?? null, window_end: queue?.window_end?.slice(0, 5) ?? null,
   })
+  const zone = useTimezone()
+  const [initialStart] = useState(() => queue?.scheduled_at && Date.parse(queue.scheduled_at) > Date.now() ? utcToZoned(queue.scheduled_at, zone) : null)
+  const [start, setStart] = useState(initialStart)
+  const startUtc = start ? zonedToUtc(start, zone) : null
+  const startInvalid = start !== null && start !== initialStart && (!startUtc || Date.parse(startUtc) <= Date.now())
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
   const project = form.project_id || projects[0]?.id || ''
   const save = useAction(async () => {
-    const row = { ...form, name: form.name.trim(), project_id: project }
+    const row = { ...form, name: form.name.trim(), project_id: project, ...(start !== initialStart && { scheduled_at: startUtc }) }
     if (queue) { await updateRow('queues', queue.id, row); return queue.id }
     return (await insertRow<{ id: string }>('queues', { ...row, owner_id: owner })).id
   }, queue ? 'Saved' : 'Queue created')
   return (
     <Dialog open onOpenChange={onClose} title={queue ? 'Queue settings' : 'New queue'} footer={<>
       <Button variant="outline" onClick={onClose}>Go back</Button>
-      <Button disabled={!form.name.trim() || !project || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: (id) => { onClose(); if (!queue) navigate(`/queues/${id}`) } })}>{queue ? 'Save' : 'Create queue'}</Button>
+      <Button disabled={!form.name.trim() || !project || startInvalid || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: (id) => { onClose(); if (!queue) navigate(`/queues/${id}`) } })}>{queue ? 'Save' : 'Create queue'}</Button>
     </>}>
       <div className="grid gap-4">
         <Field label="Name"><Input autoFocus value={form.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Holiday sprint" /></Field>
@@ -52,6 +58,13 @@ export function QueueForm({ queue, onClose, projectId }: { queue?: QueueOverview
         <Field label="Tasks at once" hint={form.max_concurrency > 1 ? 'Tasks no longer wait for the one before. The project and machine limits must allow it too.' : 'Strictly one after another.'}>
           <Input type="number" min={1} max={16} value={form.max_concurrency} onChange={(e) => set({ max_concurrency: Math.min(16, Math.max(1, Number(e.target.value) || 1)) })} />
         </Field>
+        <SwitchField label="Set an earliest start" hint="The queue waits for this time, even after you start or resume it." checked={start !== null}
+          onChange={(on) => setStart(on ? initialStart ?? `${utcToZoned(Date.now() + 86_400_000, zone).slice(0, 10)}T09:00` : null)} />
+        {start !== null && (
+          <Field label="Not before" hint={startInvalid ? 'Choose a time in the future.' : `Your timezone: ${zone}. ${startUtc ? formatDateTime(startUtc, zone) : ''}`}>
+            <Input type="datetime-local" value={start} aria-invalid={startInvalid} onChange={(e) => setStart(e.target.value)} />
+          </Field>
+        )}
         <SwitchField label="Only run during a daily window" checked={form.window_start !== null} onChange={(on) => set(on ? { window_start: '22:00', window_end: '07:00' } : { window_start: null, window_end: null })} />
         {form.window_start !== null && (
           <div className="grid grid-cols-2 gap-4">
