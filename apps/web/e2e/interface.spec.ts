@@ -254,3 +254,46 @@ test('a queue keeps its earliest start when it is started, paused and resumed', 
   await page.getByRole('menuitem', { name: 'Start now, ignore the date' }).click()
   await expect.poll(async () => (await sql('select status from public.tasks where id = $1', task))[0].status, { timeout: 20_000 }).toBe('completed')
 })
+
+test('every queue can be chosen for a new task, whatever draft was left behind', async ({ page, owner, machine }) => {
+  const { worker, project } = await setUpProject(owner, machine)
+  const insert = async (text: string, ...values: unknown[]) => (await sql(text, ...values))[0].id as string
+  const other = await insert("insert into public.projects (owner_id, worker_id, name, local_path) values ($1, $2, 'Zebra Racer', '/srv/zebra') returning id", owner.id, worker)
+  const queue = await insert("insert into public.queues (owner_id, project_id, name) values ($1, $2, 'Track design') returning id", owner.id, other)
+  const [projectBox, queueBox] = [page.getByLabel('Project', { exact: true }), page.getByLabel('Queue', { exact: true })]
+
+  // A queue of another project is offered and brings its project along.
+  await login(page, owner, '/tasks/new')
+  await expect(projectBox).toHaveValue(project)
+  await queueBox.selectOption({ label: 'Track design' })
+  await expect(projectBox).toHaveValue(other)
+  await projectBox.selectOption(project)
+  await expect(queueBox).toHaveValue('')
+
+  // Text left behind for one project follows "Add task" into the queue of another.
+  await prompt(page).fill('Draw a track')
+  await expect(page.getByText(/Only on this device/)).toBeVisible()
+  await page.goto(`/queues/${queue}`)
+  await page.getByRole('link', { name: 'Add task' }).click()
+  await expect(prompt(page)).toHaveValue('Draw a track')
+  await expect(projectBox).toHaveValue(other)
+  await expect(queueBox).toHaveValue(queue)
+  await page.getByLabel('Title').fill('Track')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page).toHaveURL(/\/tasks\/.+\/edit/)
+  expect((await sql("select queue_id, project_id from public.tasks where title = 'Track' and owner_id = $1", owner.id))[0]).toEqual({ queue_id: queue, project_id: other })
+
+  // A draft of a project that no longer exists falls back to one that does.
+  await page.goto('/tasks/new')
+  await prompt(page).fill('Orphan')
+  await expect(page.getByText(/Only on this device/)).toBeVisible()
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith(':new'))!
+    const draft = JSON.parse(localStorage.getItem(key)!)
+    draft.values.project_id = '00000000-0000-4000-8000-000000000000'
+    localStorage.setItem(key, JSON.stringify(draft))
+  })
+  await page.reload()
+  await expect(prompt(page)).toHaveValue('Orphan')
+  await expect(projectBox).toHaveValue(project)
+})

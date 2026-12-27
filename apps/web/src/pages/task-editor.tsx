@@ -76,7 +76,20 @@ function Editor({ task, initial }: { task: Task | undefined; initial: Values }) 
     const local = loadDraft<Values>(owner, draftId)
     return local && JSON.stringify(local.values) !== JSON.stringify(initial) ? local : null
   })
-  const [values, setValues] = useState<Values>(() => recovered ? { ...initial, ...recovered.values } : initial)
+  const [params, setParams] = useSearchParams()
+  const projectQuery = useProjects()
+  const queueQuery = useQueues()
+  const projects = projectQuery.data ?? []
+  const queues = queueQuery.data ?? []
+  const [values, setValues] = useState<Values>(() => {
+    if (!recovered) return initial
+    const restored = { ...initial, ...recovered.values }
+    // Recovered text goes where the owner is adding a task now, and never to a project that is gone.
+    const linked = params.has('project') || params.has('queue')
+    if (task || (!linked && projects.some((p) => p.id === restored.project_id && p.status === 'active'))) return restored
+    const { project_id, queue_id } = initial
+    return { ...restored, project_id, queue_id, session_mode: !queue_id && restored.session_mode === 'continue_previous' ? 'fresh' : restored.session_mode }
+  })
   const [synced, setSynced] = useState(initial)
   const [base, setBase] = useState(recovered ? recovered.baseUpdatedAt : task?.updated_at ?? null)
   const [localAt, setLocalAt] = useState<number | null>(recovered?.savedAt ?? null)
@@ -86,8 +99,6 @@ function Editor({ task, initial }: { task: Task | undefined; initial: Values }) 
   const latest = useRef(values)
   latest.current = values
 
-  const projects = useProjects().data ?? []
-  const queues = useQueues().data ?? []
   const project = projects.find((p) => p.id === values.project_id)
   const dirty = JSON.stringify(values) !== JSON.stringify(synced)
   const complete = Boolean(values.title.trim() && values.project_id && (values.session_mode !== 'resume' || values.resume_session_id))
@@ -95,6 +106,14 @@ function Editor({ task, initial }: { task: Task | undefined; initial: Values }) 
   const autosync = task?.status === 'draft'
   const now = useNow(5000)
   const set = (patch: Partial<Values>) => setValues((v) => ({ ...v, ...patch }))
+
+  const place = (project_id: string, queue_id: string | null) => {
+    set({ project_id, queue_id, ...(!queue_id && values.session_mode === 'continue_previous' && { session_mode: 'fresh' }) })
+    // From now on this choice counts, not the link that opened the page.
+    if (params.has('project') || params.has('queue')) setParams((p) => { p.delete('project'); p.delete('queue'); return p }, { replace: true })
+  }
+  const ownQueues = queues.filter((q) => q.project_id === values.project_id)
+  const otherProjects = projects.filter((p) => p.status === 'active' && p.id !== values.project_id && queues.some((q) => q.project_id === p.id))
 
   // Every pause in typing is saved in this browser, never sent.
   useEffect(() => {
@@ -202,14 +221,20 @@ function Editor({ task, initial }: { task: Task | undefined; initial: Values }) 
           <Section title="Where it runs">
             <Card className="grid gap-4 p-4">
               <Field label="Project">
-                <Select value={values.project_id} onChange={(e) => set({ project_id: e.target.value, queue_id: null, ...(values.session_mode === 'continue_previous' && { session_mode: 'fresh' }) })}>
+                <Select value={values.project_id} onChange={(e) => place(e.target.value, null)}>
                   {projects.filter((p) => p.status === 'active' || p.id === values.project_id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </Select>
               </Field>
-              <Field label="Queue" hint={values.queue_id ? 'Runs in the queue’s order.' : 'Runs on its own.'}>
-                <Select value={values.queue_id ?? ''} onChange={(e) => set({ queue_id: e.target.value || null, ...(!e.target.value && values.session_mode === 'continue_previous' && { session_mode: 'fresh' }) })}>
+              <Field label="Queue" hint={queueQuery.isError && !queueQuery.data ? 'The queues could not be loaded.' : values.queue_id ? 'Runs in the queue’s order.' : 'Runs on its own.'}>
+                <Select value={values.queue_id ?? ''} onChange={(e) => place(queues.find((q) => q.id === e.target.value)?.project_id ?? values.project_id, e.target.value || null)}>
                   <option value="">No queue</option>
-                  {queues.filter((q) => q.project_id === values.project_id).map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
+                  {values.queue_id && !ownQueues.some((q) => q.id === values.queue_id) && <option value={values.queue_id}>{queueQuery.data ? 'Archived or deleted queue' : 'Loading'}</option>}
+                  {ownQueues.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
+                  {otherProjects.map((p) => (
+                    <optgroup key={p.id} label={`Changes the project to ${p.name}`}>
+                      {queues.filter((q) => q.project_id === p.id).map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
+                    </optgroup>
+                  ))}
                 </Select>
               </Field>
               {task ? <Dependencies task={task} /> : <p className="text-xs text-muted-foreground">Save the draft to add dependencies on other tasks.</p>}
