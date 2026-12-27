@@ -1,0 +1,103 @@
+# User guide
+
+## Your first queue
+
+1. **Machines > Register machine**, then [install the worker](WORKER_SETUP.md). Wait until the machine is **Online**.
+2. **Projects > New project**: choose the machine and one of its allowed directories. Keep **Restricted** permissions for now.
+3. **Queues > New queue**: give it a name. Tasks run one after another, and the queue stops if one fails.
+4. In the queue, choose **Import** and select the three files in [examples/sample-queue](../examples/sample-queue). They become drafts in file name order.
+5. **Start now**, or **Schedule** and pick a time such as **Tomorrow 02:00**.
+
+The machine starts the first task at its next check, usually within 30 seconds. Open the running task to follow its log.
+
+## Writing prompts
+
+- **Say what done looks like and how to verify it.** Nobody is there to answer questions.
+- Everything you type is kept on the device at once. A cloud draft also syncs a few seconds after you stop typing. The line above the prompt always says which of the two has happened. Changes to a task that is already queued are only saved when you press **Save changes**.
+- If the same task was changed on another device, nothing is overwritten. You choose which version to keep.
+- These placeholders are filled in when the task starts: `{{project_name}}`, `{{project_path}}`, `{{task_title}}`, `{{previous_task_result}}`, `{{current_date}}`.
+- Your general instructions (**Settings**) and the project's instructions are added to every prompt.
+
+**Import** accepts several Markdown files at once. A file may start with settings, and a comment line splits one file into several tasks:
+
+```markdown
+---
+title: Add touch controls
+tags: input, mobile
+model: opus
+---
+Add touch controls to {{project_name}} ...
+
+<!-- task: Write release notes -->
+Write release notes ...
+```
+
+**Templates** hold prompts you reuse. With **Create a task on a schedule**, a template adds a new task every day, on chosen weekdays or every few hours. If the computer was off, missed times become one task, and no new one is added while the previous one is unfinished.
+
+## Queues
+
+| If a task fails | |
+| --- | --- |
+| Stop the queue | Later tasks wait until you retry or skip it (default) |
+| Retry the task | Tries again up to the attempt limit, then stops |
+| Skip the task | Continues with the next one |
+| Continue independent tasks | Only tasks that explicitly depend on it stay blocked |
+| Pause for review | Waits for you to look at the result |
+
+- **Pause** lets the current task finish and starts nothing new. **Stop task** on the task itself ends it.
+- You can add, edit and reorder tasks that have not started while the queue is running. Drag the handle, or focus it and use Space and the arrow keys.
+- Tasks added to a started queue are drafts until you press **Start drafts** or **Queue task**.
+- **Tasks at once** above 1 gives up the strict order. The project and the machine have their own limits, and both are 1 by default, because parallel tasks would edit the same files.
+- **Run now** on one task ignores the queue's order, its schedule and quiet hours. It still respects explicit dependencies and waits while the machine is busy.
+
+## Which Claude session?
+
+| | |
+| --- | --- |
+| Start a new session | A clean start (default). Use `{{previous_task_result}}` to pass on a summary. |
+| Continue the previous task's session | Claude remembers the whole previous task of this queue. Long queues use more of your limit. |
+| Resume a specific session | Enter a session ID from a task page or from Claude Code in the same directory |
+
+Retries continue the task's own session. **Retry in a new session** starts over. The worker never resumes "the latest" session.
+
+## Statuses
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| Draft | Not released to run | Queue it or start its queue |
+| Queued, Scheduled | Waiting. The task page says for what. | |
+| Running | The computer has started Claude Code | |
+| Waiting to retry | A temporary error or a usage limit. The time of the next attempt is shown. | |
+| Completed | Claude reported success, and the tests passed if there are any | |
+| Failed | Claude or the tests reported a failure | Read the result, then retry, edit or skip |
+| Blocked | Something only you can do: a login, a permission, an answer | Resolve it, then retry |
+| Interrupted | The computer or worker stopped during the task | Look at the project, then retry or skip |
+| Cancelled, Skipped | Your decision. Tasks after a skipped one continue. | |
+
+An exit without errors is not enough for **Completed**. Claude must end with an explicit report that the task is done.
+
+**Usage limits:** the task waits until the time that Claude Code names, or for the times set in **Settings**. It then continues the same session.
+
+## Schedules and time
+
+All times use the timezone in **Settings**, wherever you are. Change it there if you want to work in the local time of your trip. A task never starts early. If the computer is off at the scheduled time, the work starts when it is back.
+
+- **Quiet hours** (**Settings**) stop new tasks from starting anywhere.
+- **Daily window** (queue settings) limits one queue, for example to 22:00-07:00.
+
+Neither interrupts a task that is already running.
+
+## While you are away
+
+- The header shows when data was last synchronised. **Offline** or **Reconnecting** means that what you see may be old.
+- A command such as **Stop task** first shows **Not delivered yet**, and changes only when the computer has confirmed it. Commands are never stored on the phone and sent later.
+- If the computer loses its connection, a running task continues. Its log and result arrive when the connection is back. No new task starts in the meantime.
+- **No contact with the machine** on a running task means that its last confirmation has expired. The task may still be running. **Mark as interrupted** gives up on it. Use it only if the computer will not come back.
+
+## Before a holiday
+
+1. `claude-scheduler-worker check` on the computer reports that everything is ready.
+2. The computer [does not suspend](WORKER_SETUP.md#keep-the-computer-awake), and it comes back online after a reboot.
+3. One short queue has run from start to finish while you only used your phone.
+4. The project's work is committed. With **Separate task branch**, each task works on its own Git branch.
+5. The dashboard is installed on your phone, and your password is in its password manager.

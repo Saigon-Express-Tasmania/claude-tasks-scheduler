@@ -1,0 +1,16 @@
+{
+  "name": "claude-scheduler-local-stack",
+  "private": true,
+  "type": "module",
+  "description": "Real PostgreSQL plus a small Supabase-compatible HTTP gateway, for tests only",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "^8.23.1"
+  },
+  "allowScripts": {
+    "@embedded-postgres/linux-x64@17.12.0-beta.19": true
+  }
+}

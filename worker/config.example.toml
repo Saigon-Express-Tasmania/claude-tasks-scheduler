@@ -1,0 +1,30 @@
+# Local settings of the worker. Nothing in this file can be changed from the cloud.
+# Restart after a change: systemctl --user restart claude-scheduler
+
+[worker]
+# claude_command = "/home/me/.local/bin/claude"   # default: "claude" from PATH
+
+[polling]
+# idle_seconds = 30        # nothing to do
+# near_seconds = 12        # something is due within minutes
+# running_seconds = 10     # a task is running: how fast a remote stop arrives
+# heartbeat_seconds = 60
+
+[logs]
+# log_upload_seconds = 15
+# tool_output_chars = 600  # how much of each tool's output goes to the cloud; 0 for none
+# local_log_retention_days = 90
+
+[execution]
+# lease_seconds = 600
+# test_timeout_minutes = 30
+# Tools that the "restricted" permission profile may use. This replaces the built-in list.
+# restricted_tools = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git status *)", "Bash(npm test *)"]
+
+# Add directories with: claude-scheduler-worker add-project PATH
+# It appends entries like this one:
+#
+# [[projects]]
+# path = "/home/me/games/space-miner"
+# allow_trusted = false
+# test_commands = ["npm test"]

@@ -1,0 +1,226 @@
+"""Pure logic: no database and no processes, except for CLI detection."""
+
+from __future__ import annotations
+
+import json
+import os
+from datetime import UTC, datetime
+
+import pytest
+from claude_scheduler_worker import cli
+from claude_scheduler_worker.claude_cli import ClaudeCli, ClaudeMissing, ProfileUnavailable, StreamParser, compose_prompt, judge, reset_time
+from claude_scheduler_worker.config import ConfigError, Credentials, add_project, load_config, load_credentials, save_credentials
+from claude_scheduler_worker.paths import PathNotAllowed, resolve_project
+from claude_scheduler_worker.redact import MASK, Redactor
+from claude_scheduler_worker.store import Store
+from conftest import FAKE_CLAUDE, fast_config
+
+NOW = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
+
+
+def parsed(*events: dict) -> StreamParser:
+    parser = StreamParser()
+    for event in events:
+        parser.feed(json.dumps(event))
+    return parser
+
+
+def result(text="", subtype="success", **extra) -> dict:
+    return {"type": "result", "subtype": subtype, "result": text, "is_error": False, "session_id": "s", **extra}
+
+
+INIT = {"type": "system", "subtype": "init", "session_id": "s", "model": "m"}
+
+
+@pytest.mark.parametrize("events, code, stderr, expected", [
+    ([INIT, result("All good")], 0, "", None),
+    ([INIT, result("Done\nTASK_STATUS: COMPLETED")], 0, "", None),
+    # A successful run may talk about limits and logins without having hit one.
+    ([INIT, result("I fixed the 'usage limit reached' banner and the Invalid API key message")], 0, "", None),
+    ([INIT, result("x\nTASK_STATUS: BLOCKED - need key")], 0, "", "permission_required"),
+    ([INIT, result("x\n**TASK_STATUS: FAILED** - broken")], 0, "", "permanent"),
+    # Failed API calls also end with subtype "success" and possibly exit code 0.
+    ([INIT, result("API Error", is_error=True, api_error_status=529)], 0, "", "transient"),
+    ([INIT, result("API Error", is_error=True, api_error_status=429)], 1, "", "rate_limited"),
+    ([INIT, result("Claude AI usage limit reached|1782921600", is_error=True)], 1, "", "rate_limited"),
+    ([INIT, result("Not logged in · Please run /login", is_error=True)], 1, "", "authentication_required"),
+    ([INIT, {"type": "assistant", "error": "billing_error", "message": {"content": []}}, result("no", is_error=True)], 1, "", "authentication_required"),
+    ([INIT, result("fetch failed", is_error=True)], 1, "", "transient"),
+    ([INIT, result("", "error_max_turns", is_error=True, num_turns=9)], 1, "", "permanent"),
+    ([INIT, result("", "error_during_execution", is_error=True, errors=["odd"])], 1, "", "permanent"),
+    ([INIT], 137, "", "interrupted"),
+    ([], 1, "error: unknown option '--effort'", "permanent"),
+    ([], 1, "", "permanent"),
+])
+def test_judge(events, code, stderr, expected):
+    assert judge(parsed(*events), code, stderr).failure_class == expected
+
+
+@pytest.mark.parametrize("epoch, text, expected", [
+    (1782921600, "", "2026-07-01T16:01"),
+    (1782921600000, "", "2026-07-01T16:01"),  # milliseconds
+    (None, "Claude AI usage limit reached|1782921600", "2026-07-01T16:01"),
+    (None, "You've hit your limit · resets 3pm (UTC)", "2026-07-01T15:01"),
+    (None, "limit reached ∙ resets 8:30pm (Asia/Ho_Chi_Minh)", "2026-07-01T13:31"),
+    (None, "resets 3am (UTC)", "2026-07-02T03:01"),  # already past today
+    (None, "weekly limit · resets Jul 4 at 5pm (UTC)", "2026-07-04T17:01"),
+    (None, "limit reached", None),
+    (None, "resets 3pm (Nowhere/Place)", None),
+    (1.0, "", None),  # implausible values are ignored
+    (4102444800, "", None),
+])
+def test_reset_time(epoch, text, expected):
+    found = reset_time(epoch, text, NOW)
+    assert (found.strftime("%Y-%m-%dT%H:%M") if found else None) == expected
+
+
+def test_parser_survives_unfamiliar_events():
+    parser = StreamParser()
+    for line in ["not json", "[]", "{}", '{"type": "assistant"}', '{"type": "assistant", "message": {"content": "text"}}',
+                 '{"type": "user", "message": {"content": null}}', '{"type": "future_event", "x": 1}', '{"type": "rate_limit_event"}']:
+        parser.feed(line)
+    assert parser.result is None
+
+
+def job(**values) -> dict:
+    return {"prompt": "Do {{task_title}}", "title": "T", "project_name": "P", "timezone": "UTC", "permission_profile": "restricted", **values}
+
+
+def test_prompt_variables_are_expanded_once():
+    text = compose_prompt(job(prompt="A {{ previous_task_result }} B {{unknown}}", previous_task_result="{{project_path}}"), "/srv/p", False)
+    assert text.startswith("A {{project_path}} B {{unknown}}")
+
+
+def test_retry_prompt_mentions_the_earlier_failure():
+    failed = job(previous_failure={"class": "transient", "reason": "Overloaded"})
+    assert compose_prompt(failed, "/p", True).startswith("Your previous attempt at this task ended early: Overloaded")
+    assert "may have left partial changes" in compose_prompt(failed, "/p", False)
+
+
+@pytest.mark.parametrize("secret", [
+    "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA", "ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "AKIAABCDEFGHIJKLMNOP", "sb_secret_abcdefghijkl",
+    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.abcdefghijklmnop", "123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "xoxb-1234567890-abcdef",
+])
+def test_known_secret_formats_are_masked(secret):
+    assert secret not in Redactor()(f"value={secret} end")
+
+
+def test_redaction_by_context():
+    redact = Redactor(["my-exact-password"])
+    assert redact("x my-exact-password y") == f"x {MASK} y"
+    assert "hunter22" not in redact('{"db_password": "hunter22"}')
+    assert redact("postgres://user:s3cretpw@db/x") == f"postgres://user:{MASK}@db/x"
+    assert "abcdef0123456789abcd" not in redact("Authorization: Bearer abcdef0123456789abcd")
+    key = "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\ndef\n-----END OPENSSH PRIVATE KEY-----"
+    assert redact(f"a\n{key}\nb") == f"a\n{MASK}\nb"
+    assert redact("Tests: 12 passed, tokens used: 5") == "Tests: 12 passed, tokens used: 5"
+    assert redact("a\x00b\ud800") == "ab?"
+
+
+def test_paths(tmp_path):
+    project = tmp_path / "game"
+    (project / "sub").mkdir(parents=True)
+    (tmp_path / "game-other").mkdir()
+    config = fast_config(tmp_path, project)
+    config.state_dir.mkdir()
+    assert resolve_project(config, str(project / "sub"))[0] == project / "sub"
+    for bad in ("game", str(project / ".." / "game"), str(tmp_path / "game-other"), str(tmp_path), "/", str(config.state_dir), str(project) + "\x00"):
+        with pytest.raises(PathNotAllowed):
+            resolve_project(config, bad)
+    config.projects.append(type(config.projects[0])(tmp_path))  # an entry that covers the credentials
+    with pytest.raises(PathNotAllowed, match="credentials"):
+        resolve_project(config, str(tmp_path))
+
+
+def test_config_round_trip_and_validation(tmp_path):
+    add_project(tmp_path, tmp_path / 'odd "name"', True, ["npm test"])
+    project = load_config(tmp_path).projects[0]
+    assert (project.path, project.allow_trusted, project.test_commands) == (tmp_path / 'odd "name"', True, ("npm test",))
+    for text in ("[worker]\ntypo = 1\n", "[typo]\n", "[polling]\nidle_seconds = 0\n", "[polling]\nidle_seconds = 'x'\n", "[[projects]]\npath = 'a'\n", "x"):
+        (tmp_path / "config.toml").write_text(text)
+        with pytest.raises(ConfigError):
+            load_config(tmp_path)
+
+
+def test_credentials_must_be_private_and_never_secret_keys(tmp_path):
+    good = Credentials("https://x.supabase.co", "sb_publishable_x", "w@example.test", "pw")
+    path = save_credentials(tmp_path, good)
+    assert load_credentials(tmp_path) == good and oct(path.stat().st_mode)[-3:] == "600"
+    os.chmod(path, 0o644)
+    with pytest.raises(ConfigError, match="private"):
+        load_credentials(tmp_path)
+    os.chmod(path, 0o600)
+    legacy_secret = "e30.eyJyb2xlIjoic2VydmljZV9yb2xlIn0.x"
+    refused = [(good.url, "sb_secret_x"), (good.url, legacy_secret), ("http://x.supabase.co", good.key),
+               ("http://localhost.evil.test", good.key), ("http://127.0.0.1.evil.test", good.key), ("x.supabase.co", good.key)]
+    for url, key in refused:
+        with pytest.raises(ConfigError, match="secret key|https"):
+            save_credentials(tmp_path, Credentials(url, key, good.email, good.password))
+        assert load_credentials(tmp_path) == good  # a mistake does not destroy the working setup
+    for old, new in ((good.key, "sb_secret_x"), (good.key, legacy_secret), ("https://", "http://")):
+        text = path.read_text()
+        path.write_text(text.replace(old, new))
+        with pytest.raises(ConfigError, match="secret key|https"):
+            load_credentials(tmp_path)
+        path.write_text(text)
+
+
+def test_store_keeps_the_claim_id_until_a_claim_is_recorded(tmp_path):
+    store = Store(tmp_path / "state" / "s.db")
+    first = store.claim_id()
+    store.close()
+    store = Store(tmp_path / "state" / "s.db")
+    assert store.claim_id() == first
+    store.record_claim({"attempt_id": "a", "task_id": "t", "lease_token": "l"})
+    assert store.claim_id() != first and [r["state"] for r in store.unfinished()] == ["claimed"]
+    store.finish("a", "complete", {"x": 1})
+    store.finish("a", "fail", {"x": 2})  # the first outcome wins
+    assert [r["kind"] for r in store.pending_results()] == ["complete"] and store.unfinished() == []
+
+
+def test_store_bounds_waiting_logs(tmp_path):
+    store = Store(tmp_path / "state" / "s.db")
+    store.record_claim({"attempt_id": "a", "task_id": "t", "lease_token": "l"})
+    store.add_log("a", "important", "start")
+    for _ in range(9):
+        store.add_log("a", "output", "x" * 1_000_000)
+    seqs = []
+    while batch := store.pending_logs():
+        seqs += [c["seq"] for c in batch[2]]
+        store.logs_uploaded("a", [c["seq"] for c in batch[2]])
+    assert seqs == [0, 6, 7, 8, 9]
+    store.add_log("a", "output", "later")
+    assert store.pending_logs()[2][0]["seq"] == 10
+
+
+async def test_cli_detection(tmp_path, monkeypatch):
+    claude = ClaudeCli(str(FAKE_CLAUDE))
+    assert (await claude.detect()).startswith("9.9.9")
+    assert claude.supports("--effort") and claude.supports("--max-turns") and not claude.supports("--max-budget-usd")
+    assert claude.supports_mode("auto") and not claude.supports_mode("manual")
+    assert await claude.logged_in() is True
+    config = fast_config(tmp_path)
+    args, notices = claude.arguments(job(model="opus", max_turns=3), config, "session-1")
+    assert args[1:5] == ["-p", "--output-format", "stream-json", "--verbose"] and notices == []
+    assert args[args.index("--permission-mode") + 1] == "dontAsk" and "Read" in args[args.index("--allowedTools"):]
+    claude.unlisted.clear()
+    claude.help = "--permission-mode <mode> (choices: \"plan\")"
+    args, notices = claude.arguments(job(model="opus", max_turns=3), config, None)
+    assert "--max-turns" not in args and len(notices) == 2
+    with pytest.raises(ProfileUnavailable):
+        claude.arguments(job(permission_profile="automatic"), config, None)
+    with pytest.raises(ClaudeMissing):
+        await ClaudeCli("no-such-claude").detect()
+
+
+def test_command_line(tmp_path, monkeypatch, capsys):
+    project = tmp_path / "game"
+    project.mkdir()
+    base = ["--config-dir", str(tmp_path / "config")]
+    assert cli.main([*base, "add-project", str(project), "--trusted", "--test-command", "npm test"]) == 0
+    assert cli.main([*base, "projects"]) == 0
+    assert "trusted profile: allowed" in capsys.readouterr().out
+    assert cli.main([*base, "add-project", str(tmp_path)]) == 1  # would expose the credentials
+    assert cli.main([*base, "check"]) == 1  # no credentials yet
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    assert cli.main([*base, "projects"]) == 1 and "must not run as root" in capsys.readouterr().err

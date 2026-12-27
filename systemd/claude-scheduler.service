@@ -1,0 +1,22 @@
+# A systemd *user* service: it runs as you, never as root. scripts/install-worker.sh
+# copies it to ~/.config/systemd/user and adds your PATH in a drop-in file.
+[Unit]
+Description=Claude Scheduler worker
+Documentation=file:%h/.config/claude-scheduler/config.toml
+# Keep trying for as long as you are away.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/.local/bin/claude-scheduler-worker run
+Restart=always
+RestartSec=10
+RestartSteps=5
+RestartMaxDelaySec=300
+# On stop the worker ends Claude Code itself and records what happened.
+KillMode=mixed
+TimeoutStopSec=60
+# Neither the worker nor anything it starts can gain privileges, for example with sudo.
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

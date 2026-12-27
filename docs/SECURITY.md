@@ -1,0 +1,61 @@
+# Security
+
+## In short
+
+Anyone who can log in to your dashboard can have Claude Code change files in the directories you allowed, on your computer. Use a strong, unique password.
+
+What the cloud can **not** do, even if your Supabase project were taken over: open other directories, enable the trusted profile, or run a test command, unless you allowed it in a file on the computer. There is no command for running arbitrary shell input. The worker only accepts "run this prompt in this allowed directory", "stop", and "pause".
+
+## Identities and keys
+
+| | May | May not |
+| --- | --- | --- |
+| **Owner** (you) | Manage projects, prompts, queues and machines | Set results, statuses or leases directly |
+| **Worker** (one account per computer) | Claim and report tasks of its own projects | See other machines, see any task before it has claimed it, or change a prompt |
+| **Any other account** | Nothing | |
+
+- PostgreSQL enforces this with Row Level Security, column grants and functions that check the caller. The page only hides what would be refused anyway.
+- The page contains only the publishable key, which is public by design. Secret keys are refused by the dashboard, the worker and its installer.
+- **Revoke** on a machine's page takes effect with its next request, even if its login is still valid.
+
+## Permission profiles
+
+| Profile | Claude Code may | Use it for |
+| --- | --- | --- |
+| **Restricted** (default) | Edit files, and run the tools listed under `restricted_tools` in `config.toml` | Most work |
+| **Automatic** | Do what Claude Code's automatic mode classifies as safe | Work that needs more tools |
+| **Trusted** | Everything the Linux user can, without asking (`--dangerously-skip-permissions`) | A dedicated or isolated machine only. It must be enabled per directory with `--trusted`. |
+
+**None of these is a sandbox.** Even Restricted allows `npm run` and similar commands, and those execute whatever the project defines. Code, dependencies and web pages that Claude reads can contain instructions meant to mislead it. For unattended work, use:
+
+- a separate Linux user without `sudo` and without your personal SSH keys, browser profiles and cloud logins
+- or a separate machine or virtual machine
+- Git, with work you care about pushed somewhere the task cannot reach
+
+The service runs with `NoNewPrivileges`, so nothing it starts can gain rights through `sudo`. Claude's file tools are denied access to the worker's own configuration and logs, but a shell command in the trusted profile could still read them.
+
+A task that needs a permission it does not have is marked **Blocked**. It never waits for an answer that cannot come.
+
+## Your files and Git
+
+- Directories are resolved to their real location before each task, so `..` and symbolic links cannot lead outside the allowed directories.
+- The worker never pushes, discards, resets, stashes or cleans anything. Commits happen only if you turn them on in the project. Claude itself can use Git as far as its permission profile allows.
+
+## What is stored where
+
+| Where | What |
+| --- | --- |
+| Supabase | Prompts, instructions, shortened logs, result summaries, names of changed files, the end of the test output, hostname, directory paths, load of the computer |
+| Your computer | Complete logs, the worker's credentials (readable only by you), Claude's login, your source code |
+| Your phone or browser | Your session, unsaved prompt text, the page itself. No tasks or logs are cached for offline use. Logging out deletes unsaved text. |
+| Telegram, if enabled | Task titles and short results |
+
+Before anything leaves the computer, the worker replaces its own credentials and common forms of tokens, keys and passwords with `[REDACTED]`. This is a safety net, not a guarantee. Do not put secrets into prompts, and set `tool_output_chars = 0` in `config.toml` if tool output should stay local.
+
+## If something is wrong
+
+| | |
+| --- | --- |
+| A computer was lost or misused | **Machines > Revoke**, delete its Supabase user, and end its Claude session in your Claude account |
+| Your password may be known | Change it under **Settings > Account**, then check **History > Activity** |
+| Stop everything now | **Disable** each machine and **Stop** the running task, or pause the project in Supabase |

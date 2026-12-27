@@ -1,0 +1,65 @@
+# Troubleshooting
+
+Start on the computer. This checks the login, Claude Code, the connection and every project:
+
+```bash
+claude-scheduler-worker check
+```
+
+```bash
+journalctl --user -u claude-scheduler -n 100
+```
+
+A task that does not start says why at the top of its page.
+
+## Installation
+
+| Symptom | Fix |
+| --- | --- |
+| "Python cannot create virtual environments" | Run the `sudo apt install` command that the script prints |
+| "Your systemd user session is not available" | Log in to that account directly or with SSH, not with `su` or `sudo` |
+| "This account is not registered as a machine" | Register the machine in the dashboard with exactly the email in `credentials.env` |
+| "Invalid login credentials" | Run `claude-scheduler-worker configure`. Check in Supabase that the user exists and is confirmed. |
+| `claude-scheduler-worker: command not found` | Open a new terminal, or use `~/.local/bin/claude-scheduler-worker` |
+
+## Machine offline
+
+A machine counts as offline three minutes after its last heartbeat.
+
+| Check | |
+| --- | --- |
+| Service | `systemctl --user status claude-scheduler` |
+| It stops when you log out | `loginctl enable-linger` |
+| The computer sleeps | [Keep the computer awake](WORKER_SETUP.md#keep-the-computer-awake) |
+| All machines are offline, and the dashboard cannot load | The free Supabase project may be paused. Restore it in the Supabase dashboard. |
+
+## Tasks
+
+| Symptom | Fix |
+| --- | --- |
+| Blocked: "Claude Code needs a new login" | On the computer: `claude auth login`. Then **Resume** the machine and **Retry** the task. |
+| Blocked: "Needs your permission or answer" | The reason names what was missing. Answer it in the prompt, or extend `restricted_tools`, or choose another profile. |
+| Blocked: the directory is not in the allowlist | `claude-scheduler-worker add-project PATH`, restart the service, then **Retry** |
+| Blocked: the test command is not in the allowlist | Add exactly the same command to `test_commands` of that project in `config.toml`, restart the service, then **Retry** |
+| Failed: "Tests failed", although Claude reported success | Working as intended. The output is under **Changes and tests**. |
+| Interrupted | The computer or worker stopped during the task. Look at the project, then **Retry**, which continues the session, or **Skip**. |
+| Running, but **No contact with the machine** | It may still be working. Wait for it to reconnect. |
+| Waiting although nothing else runs | Quiet hours, a queue window, a pause, a usage limit or a dependency. The task page names it. |
+| Works in a terminal, but not here | Tools may be missing from the service's `PATH`. Run `./scripts/install-worker.sh` again from a terminal in which they work. |
+| A tool needs `sudo` | Not possible in the service, on purpose. Install the tool yourself first. |
+
+## Dashboard
+
+| Symptom | Fix |
+| --- | --- |
+| "Configuration needed" | The two `VITE_` variables were missing during the build. Add them in Netlify and deploy again. |
+| "No dashboard access" | Run `select private.make_owner('you@example.com');` in the Supabase SQL Editor, then reload |
+| "The server cannot be reached", but the internet works | The Supabase project is paused, or its address is blocked by the content security policy (custom domain) |
+| The password reset email never arrives | Supabase only sends to members of your Supabase organisation, and only a few per hour. Configure your own SMTP server. |
+| The reset link opens the wrong address | Set **Site URL** and **Redirect URLs** in Supabase |
+| Direct links show "not found" | Your host does not apply the rule in `netlify.toml` or `_redirects` |
+| An old version is shown | Close all tabs of the dashboard and open it again |
+
+## Recovering the local state
+
+The worker keeps results until Supabase has accepted them, so restarting it is always safe for finished work. Only delete `state.db` if the worker reports that it is damaged, and only after you have looked at any task that is still shown as running.

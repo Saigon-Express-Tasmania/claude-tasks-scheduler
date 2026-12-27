@@ -1,0 +1,188 @@
+import { type Page, devices } from '@playwright/test'
+import { type Account, type Machine, addTask, expect, login, setUpProject, sql, test } from './helpers'
+
+const prompt = (page: Page) => page.getByRole('textbox', { name: 'Prompt' })
+const stored = async (id: string) => (await sql('select prompt from public.tasks where id = $1', id))[0].prompt
+
+test('typing is kept locally, synced after a pause and never claimed to be synced offline', async ({ page, context, owner, machine }) => {
+  const { project } = await setUpProject(owner, machine)
+  const task = await addTask(owner, project, 'Touch controls', 'First version')
+  await login(page, owner, `/tasks/${task}/edit`)
+  await prompt(page).fill('Second version')
+  await expect(page.getByText(/Only on this device/)).toBeVisible()
+  expect(await stored(task)).toBe('First version')
+  await expect(page.getByText(/^Synced/).last()).toBeVisible()
+  await expect.poll(() => stored(task)).toBe('Second version')
+
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload() // now under the control of the service worker
+  await expect(prompt(page)).toHaveValue('Second version')
+  await context.setOffline(true)
+  await prompt(page).fill('Written on the plane')
+  await expect(page.getByText(/^Offline\. Data from/).filter({ visible: true })).toBeVisible()
+  await page.waitForTimeout(6000) // longer than the automatic save
+  await expect(page.getByText(/Only on this device/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('The server cannot be reached')).toBeVisible()
+  await context.setOffline(false)
+  await expect(page.getByText('Restored unsaved changes from this device')).toBeVisible()
+  await expect(prompt(page)).toHaveValue('Written on the plane')
+  expect(await stored(task)).toBe('Second version') // nothing is sent without your decision
+  await page.getByRole('button', { name: 'Keep them' }).click()
+  await expect.poll(() => stored(task)).toBe('Written on the plane')
+
+  const cached = await page.evaluate(async () => {
+    const urls: string[] = []
+    for (const name of await caches.keys()) for (const request of await (await caches.open(name)).keys()) urls.push(request.url)
+    return urls
+  })
+  expect(cached.length).toBeGreaterThan(1)
+  expect(cached.filter((url) => !/^http:\/\/localhost:\d+\/($|assets\/|icons\/)/.test(url))).toEqual([])
+})
+
+test('an edit made elsewhere is not overwritten silently', async ({ page, owner, machine, browser, baseURL }) => {
+  const { project } = await setUpProject(owner, machine)
+  const task = await addTask(owner, project, 'Balance', 'Original')
+  await login(page, owner, `/tasks/${task}/edit`)
+  const other = await (await browser.newContext({ baseURL })).newPage()
+  await login(other, owner, `/tasks/${task}/edit`)
+  await prompt(other).fill('From the laptop')
+  await other.getByRole('button', { name: 'Save draft' }).click()
+  await expect.poll(() => stored(task)).toBe('From the laptop')
+  await prompt(page).fill('From the phone')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByText('This task was changed somewhere else', { exact: true })).toBeVisible()
+  expect(await stored(task)).toBe('From the laptop')
+  await page.getByRole('button', { name: 'Overwrite it with mine' }).click()
+  await expect.poll(() => stored(task)).toBe('From the phone')
+  await other.context().close()
+})
+
+test('a cancellation is shown as delivered only when it was', async ({ page, owner, machine }) => {
+  const { rpc, project } = await setUpProject(owner, machine)
+  await machine.start()
+  const task = await addTask(owner, project, 'Endless loop', 'FAKE: sleep 60')
+  await rpc('run_task_now', { p_task_id: task })
+  await login(page, owner, `/tasks/${task}`)
+  await expect(page.getByText('Running').first()).toBeVisible()
+  await expect.poll(() => machine.calls().length).toBe(1)
+  await machine.disconnect()
+  await page.getByRole('button', { name: 'Stop task' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Stop task' }).click()
+  await expect(page.getByText(/Not delivered yet/)).toBeVisible()
+  await expect(page.getByText('Cancelling')).toBeVisible()
+  await machine.connect()
+  await expect(page.getByText('Cancelled').first()).toBeVisible()
+  await expect(page.getByText(/Not delivered yet/)).toBeHidden()
+})
+
+test('a crashed worker leaves the task for inspection', async ({ page, owner, machine }) => {
+  const { rpc, project } = await setUpProject(owner, machine)
+  await machine.start()
+  const task = await addTask(owner, project, 'Refactor physics', 'FAKE: once sleep 60')
+  await rpc('run_task_now', { p_task_id: task })
+  await expect.poll(() => machine.calls().length).toBe(1)
+  await machine.crash()
+  await machine.start()
+  await login(page, owner, `/tasks/${task}`)
+  await expect(page.getByText('Interrupted', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(/Files may have been partly changed/)).toBeVisible()
+  expect(machine.calls()).toHaveLength(1) // never repeated by itself
+  await page.getByRole('button', { name: 'Retry', exact: true }).click()
+  await expect(page.getByText('Completed').first()).toBeVisible()
+  expect(machine.calls()[1].options['--resume']).toBeTruthy()
+})
+
+test('login, deep links, settings, templates and logout', async ({ page, owner, machine }) => {
+  await setUpProject(owner, machine)
+  await page.goto('/settings')
+  await page.getByLabel('Email').fill(owner.email)
+  await page.getByLabel('Password').fill('wrong')
+  await page.getByRole('button', { name: 'Log in' }).click()
+  await expect(page.getByRole('alert')).toHaveText('The email or password is not correct.')
+  await login(page, owner, '/settings')
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+
+  await page.getByLabel('Timezone').selectOption('Asia/Tokyo')
+  await page.getByLabel('Theme').selectOption('light')
+  await page.getByLabel('Quiet hours').click()
+  await page.getByRole('button', { name: 'Save settings' }).click()
+  await expect(page.getByText('Settings saved')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  const [settings] = await sql('select timezone, quiet_hours_enabled from public.user_settings where owner_id = $1', owner.id)
+  expect(settings).toEqual({ timezone: 'Asia/Tokyo', quiet_hours_enabled: true })
+
+  await page.getByRole('link', { name: 'Templates' }).click()
+  await page.getByRole('link', { name: 'New template' }).first().click()
+  await page.getByLabel('Name', { exact: true }).fill('Nightly check')
+  await prompt(page).fill('Check **dependencies**.')
+  await page.getByRole('tab', { name: 'Preview' }).click()
+  await expect(page.locator('strong', { hasText: 'dependencies' })).toBeVisible()
+  await page.getByLabel('Create a task on a schedule').click()
+  await page.getByRole('button', { name: 'Save template' }).click()
+  await expect(page.getByText(/Every day at 02:00, next (Today|Tomorrow) 02:00/)).toBeVisible()
+  const [{ local }] = await sql(`select to_char(next_run_at at time zone 'Asia/Tokyo', 'HH24:MI') as local from public.prompt_templates where owner_id = $1`, owner.id)
+  expect(local).toBe('02:00')
+
+  await page.getByRole('link', { name: 'Use' }).click()
+  await expect(prompt(page)).toHaveValue('Check **dependencies**.')
+  await expect(page.getByText(/Only on this device/)).toBeHidden()
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['scheduler:theme'])
+})
+
+async function seed(owner: Account, machine: Machine) {
+  const { rpc, project, worker } = await setUpProject(owner, machine, { description: 'A small arcade game', default_model: 'opus', default_effort: 'high', git_checkpoint: 'branch' })
+  await machine.start()
+  const make = async (name: string, values = {}) => {
+    const row: Record<string, unknown> = { owner_id: owner.id, project_id: project, name, ...values }
+    return (await sql(`insert into public.queues (${Object.keys(row)}) values (${Object.keys(row).map((_, i) => `$${i + 1}`)}) returning id`, ...Object.values(row)))[0].id as string
+  }
+  const sprint = await make('Holiday sprint with a rather long name that has to be shortened', { failure_policy: 'stop' })
+  await addTask(owner, project, 'Add touch controls', 'Add **touch controls**.\n\n- [ ] Virtual stick\n- [x] Fire button\n\n```gdscript\nfunc _input(event):\n    pass\n```', { queue_id: sprint, tags: '{input,mobile}' })
+  const failed = await addTask(owner, project, 'Rebalance enemy waves so that the difficulty rises more slowly in the first ten levels', 'FAKE: failed', { queue_id: sprint })
+  await addTask(owner, project, 'Write release notes', 'Write notes.', { queue_id: sprint })
+  await rpc('start_queue', { p_queue_id: sprint })
+  await expect.poll(async () => (await sql('select status from public.tasks where id = $1', failed))[0].status, { timeout: 20_000 }).toBe('failed')
+  const night = await make('Night run', { window_start: '22:00', window_end: '07:00' })
+  for (const title of ['Optimise textures', 'Translate menus', 'Tidy scenes']) await addTask(owner, project, title, title, { queue_id: night })
+  await rpc('start_queue', { p_queue_id: night, p_scheduled_at: new Date(Date.now() + 20 * 3600_000).toISOString() })
+  const live = await addTask(owner, project, 'Generate level previews', 'FAKE: stream 200')
+  await rpc('run_task_now', { p_task_id: live })
+  await expect.poll(async () => (await sql('select status from public.tasks where id = $1', live))[0].status).toBe('running')
+  await sql(`insert into public.prompt_templates (owner_id, name, prompt, project_id, recurrence_enabled, recurrence_kind, recurrence_time, recurrence_weekdays)
+    values ($1, 'Weekly review', 'Review the week.', $2, true, 'weekly', '08:00', '{1,5}')`, owner.id, project)
+  return { project, worker, sprint, failed, live }
+}
+
+test('every page fits a phone and a desktop', async ({ page, owner, machine, browser, baseURL }) => {
+  test.setTimeout(120_000)
+  const ids = await seed(owner, machine)
+  const paths = ['/', '/projects', `/projects/${ids.project}`, '/queues', `/queues/${ids.sprint}`, '/tasks', `/tasks/${ids.failed}`, `/tasks/${ids.live}`,
+    '/tasks/new', '/schedule', '/machines', `/machines/${ids.worker}`, '/templates', '/templates/new', '/history', '/history?view=activity', '/settings']
+  const phone = await (await browser.newContext({ ...devices['Pixel 7'], defaultBrowserType: undefined, baseURL, locale: 'en-GB', timezoneId: 'Europe/Berlin' } as object)).newPage()
+  const wide: string[] = []
+  await Promise.all([['phone', phone], ['desktop', page]].map(async ([name, target]) => {
+    const view = target as Page
+    await login(view, owner)
+    for (const path of paths) {
+      await view.goto(path)
+      await expect(view.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(view.getByText('Loading', { exact: true })).toHaveCount(0)
+      await view.waitForTimeout(250)
+      // clientWidth, because a phone zooms out and enlarges innerWidth when something is too wide.
+      wide.push(...(await view.evaluate(() => [document.documentElement, ...document.querySelectorAll('main *')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1 && (el === document.documentElement || (el.clientWidth > 0 && getComputedStyle(el).overflowX === 'visible' && getComputedStyle(el).display !== 'inline')))
+        .map((el) => `${el.tagName} ${el.textContent?.slice(0, 50)} by ${el.scrollWidth - el.clientWidth}px`))).map((found) => `${name} ${path}: ${found}`))
+      const unnamed = await view.evaluate(() => [...document.querySelectorAll('button, a, input, select, textarea')].filter((el) =>
+        !(el.textContent?.trim() || el.getAttribute('aria-label') || (el as HTMLInputElement).labels?.length)).map((el) => el.outerHTML.slice(0, 120)))
+      expect(unnamed, path).toEqual([])
+      if (process.env.SCREENSHOTS) await view.screenshot({ path: `${process.env.SCREENSHOTS}/${name}${path.replaceAll(/[^a-z]+/g, '-').slice(0, 24)}-${paths.indexOf(path)}.png`, fullPage: true })
+    }
+  }))
+  expect(wide).toEqual([])
+  await phone.context().close()
+})
