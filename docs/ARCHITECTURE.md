@@ -19,7 +19,7 @@ draft ─▶ queued / scheduled ─▶ running ─▶ completed
                  └── retry ───────┴─▶ failed · blocked · interrupted ─▶ skipped
 ```
 
-1. **Claim.** `claim_next_task` picks the next eligible task and marks it as running in one transaction. It locks the worker row and uses `FOR UPDATE SKIP LOCKED`, and a unique index allows only one running attempt per task. The worker chooses a `claim_id` and stores it first. If the response is lost, asking again returns the same task instead of a second one.
+1. **Claim.** `claim_next_task` picks the next eligible task and marks it as running in one transaction. By default, a project directory has one running task, a queue belongs to one project, and a machine runs up to 16 tasks. So queues of different projects run side by side. Queues of one project take turns: after **Run now** and priority, the queue whose last start is longest ago comes first. It locks the worker row and uses `FOR UPDATE SKIP LOCKED`, and a unique index allows only one running attempt per task. The worker chooses a `claim_id` and stores it first. If the response is lost, asking again returns the same task instead of a second one.
 2. **Lease.** The attempt carries a secret token and an expiry of 10 minutes, renewed while the task runs. Results are accepted only with the current token.
 3. **Launch.** Before Claude Code starts, the worker notes this in SQLite. From here on the task may have changed files.
 4. **Execute.** `claude -p` runs in its own process group, with an argument list and the prompt on standard input. Its event stream becomes the log and the session ID.

@@ -122,6 +122,14 @@ git pull && ./scripts/update-worker.sh
 ./scripts/uninstall-worker.sh
 ```
 
+### Start and stop icons
+
+This puts **Start Claude worker** and **Stop Claude worker** on your desktop. Stopping asks first if a task is running.
+
+```bash
+./scripts/worker-control.sh icons
+```
+
 ### Rotate credentials
 
 1. In the dashboard, open the machine and choose **Revoke**. It loses access at once.

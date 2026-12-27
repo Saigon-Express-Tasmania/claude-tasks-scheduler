@@ -198,9 +198,19 @@ class Machine:
             await asyncio.wait_for(self._task, 20)
             self._task = None
 
-    def queue(self, *prompts: str, start: bool = True, **values) -> tuple[str, list[str]]:
-        queue = self.owner.queue(self.project, **values)
-        tasks = [self.owner.task(self.project, queue, title=f"Task {i + 1}", prompt=p) for i, p in enumerate(prompts)]
+    def add_project(self, name: str) -> str:
+        """Another project, in a directory of its own next to the first one."""
+        from claude_scheduler_worker.config import AllowedProject
+
+        path = self.dir.with_name(name)
+        path.mkdir()
+        self.config.projects.append(AllowedProject(path))
+        return self.owner.project(self.worker_id, name=name, local_path=str(path))
+
+    def queue(self, *prompts: str, start: bool = True, project: str | None = None, **values) -> tuple[str, list[str]]:
+        project = project or self.project
+        queue = self.owner.queue(project, **values)
+        tasks = [self.owner.task(project, queue, title=f"Task {i + 1}", prompt=p) for i, p in enumerate(prompts)]
         if start:
             self.owner.api.rpc("start_queue", p_queue_id=queue)
         return queue, tasks

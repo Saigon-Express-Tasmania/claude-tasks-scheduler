@@ -126,6 +126,7 @@ describe('task state', () => {
   it('explains waiting in words', () => {
     expect(describeWait({ code: 'earlier_task', title: 'Menus', status: 'failed' }, 'UTC')).toBe('Waiting for “Menus” (Failed)')
     expect(describeWait({ code: 'queue_not_active', status: 'paused', reason: 'usage_limit' }, 'UTC')).toBe('The queue is paused: Claude usage limit reached')
+    expect(describeWait({ code: 'project_busy', task_id: '1', title: 'Levels' }, 'UTC')).toBe('Waiting for “Levels”, which is running in the same project folder')
     expect(describeWait({ code: 'something_new' }, 'UTC')).toBe('Something new')
   })
   it('derives online state from the heartbeat', () => {

@@ -9,9 +9,11 @@ import { useConfirm } from '@/components/confirm'
 import { ImportDialog } from '@/components/import-dialog'
 import { ScheduleDialog } from '@/components/schedule-dialog'
 import { QueueBadge, QueueTrack } from '@/components/status'
+import { WAITING } from '@/components/task-actions'
 import { TaskRow } from '@/components/task-row'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/overlay'
+import { WaitReasons } from '@/components/wait-reasons'
 import { PAUSE_REASONS, formatDateTime } from '@/lib/format'
 import { deleteRow, rpc, useAction, useQueue, useQueueTasks, useTimezone } from '@/lib/query'
 import type { QueueOverview, TaskSummary } from '@/lib/types'
@@ -84,6 +86,7 @@ function Detail({ queue }: { queue: QueueOverview }) {
           <p className="mt-0.5 text-muted-foreground">{waiting ? 'The queue is started and begins by itself at that time.' : held ? 'Resume the queue so that it can begin at that time.' : 'Start the queue so that it can begin at that time.'}</p>
         </Notice>
       )}
+      {queue.status === 'active' && !queue.running && !notBefore && <NextTask queue={queue} />}
       <Card className="grid gap-4 p-4">
         <QueueTrack queue={queue} />
         <Facts items={[
@@ -100,6 +103,12 @@ function Detail({ queue }: { queue: QueueOverview }) {
       {dialog === 'edit' && <QueueForm queue={queue} onClose={() => setDialog(null)} />}
     </Page>
   )
+}
+
+/** What a started queue waits for while none of its tasks runs, for example for another queue of the same project. */
+function NextTask({ queue }: { queue: QueueOverview }) {
+  const next = useQueueTasks(queue.id).data?.find((t) => WAITING.includes(t.status))
+  return next ? <WaitReasons task={next} title={`Next: “${next.title}”`} /> : null
 }
 
 function Tasks({ queue, onImport }: { queue: QueueOverview; onImport: () => void }) {

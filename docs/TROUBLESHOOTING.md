@@ -24,7 +24,7 @@ A task that does not start says why at the top of its page.
 
 ## Machine offline
 
-A machine counts as offline three minutes after its last heartbeat.
+A machine counts as offline as soon as its worker is stopped, or three minutes after its last heartbeat if the connection or the computer fails.
 
 | Check | |
 | --- | --- |
@@ -44,7 +44,9 @@ A machine counts as offline three minutes after its last heartbeat.
 | Failed: "Tests failed", although Claude reported success | Working as intended. The output is under **Changes and tests**. |
 | Interrupted | The computer or worker stopped during the task. Look at the project, then **Retry**, which continues the session, or **Skip**. |
 | Running, but **No contact with the machine** | It may still be working. Wait for it to reconnect. |
-| Waiting although nothing else runs | Quiet hours, a queue window, a pause, a usage limit or a dependency. The task page names it. |
+| Waiting although nothing else runs | Quiet hours, a queue window, a pause, a usage limit or a dependency. The task page and the queue page name it. |
+| Two queues do not run at the same time | Queues of one project take turns. If the projects differ, open the machine and look at **Tasks at once**: with 1, it runs only one task in total. |
+| Tests or servers fail only while another project is running | Both may use the same network port or another shared resource. Give each project its own port, or lower **Tasks at once** on the machine's page. |
 | Works in a terminal, but not here | Tools may be missing from the service's `PATH`. Run `./scripts/install-worker.sh` again from a terminal in which they work. |
 | A tool needs `sudo` | Not possible in the service, on purpose. Install the tool yourself first. |
 

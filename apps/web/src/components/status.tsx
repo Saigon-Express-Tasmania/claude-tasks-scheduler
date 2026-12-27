@@ -33,13 +33,13 @@ function Badge({ label, tone, icon: Icon, className }: { label: string; tone: To
 export const TaskBadge = ({ status, cancelling, className }: { status: TaskStatus; cancelling?: boolean; className?: string }) =>
   <Badge {...TASK_STATUS[status]} {...(cancelling && status === 'running' ? { label: 'Cancelling', tone: 'waiting' as const } : {})} className={className} />
 
-export function queueState(queue: { status: QueueStatus; scheduled_at: string | null; running: number }): { label: string; tone: Tone; icon: LucideIcon } {
+export function queueState(queue: { status: QueueStatus; scheduled_at: string | null; running: number; pending: number }): { label: string; tone: Tone; icon: LucideIcon } {
   switch (queue.status) {
     case 'draft': return { label: 'Not started', tone: 'idle', icon: CircleDashed }
     case 'active':
       if (queue.running) return { label: 'Running', tone: 'running', icon: Play }
       if (queue.scheduled_at && Date.parse(queue.scheduled_at) > Date.now()) return { label: 'Scheduled', tone: 'waiting', icon: Clock }
-      return { label: 'Active', tone: 'waiting', icon: Clock }
+      return { label: queue.pending ? 'Waiting' : 'Active', tone: 'waiting', icon: Clock }
     case 'paused': return { label: 'Paused', tone: 'hold', icon: CirclePause }
     case 'stopped': return { label: 'Stopped', tone: 'bad', icon: X }
     case 'completed': return { label: 'Completed', tone: 'good', icon: Check }

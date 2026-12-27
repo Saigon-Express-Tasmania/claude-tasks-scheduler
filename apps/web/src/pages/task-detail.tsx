@@ -9,12 +9,13 @@ import { TaskMenu, can, useTaskActions } from '@/components/task-actions'
 import { Button } from '@/components/ui/button'
 import { Select, SwitchField } from '@/components/ui/form'
 import { Tabs } from '@/components/ui/tabs'
-import { FAILURE_LABELS, describeWait, formatDateTime, formatDuration, humanize } from '@/lib/format'
+import { FAILURE_LABELS, formatDateTime, formatDuration, humanize } from '@/lib/format'
 import { fileName } from '@/lib/markdown-import'
-import { rpc, updateRow, useAction, useAttempts, useCancelCommand, useProjects, useQueues, useTask, useTimezone, useWaitReasons, useWorkers } from '@/lib/query'
+import { rpc, updateRow, useAction, useAttempts, useCancelCommand, useProjects, useQueues, useTask, useTimezone, useWorkers } from '@/lib/query'
 import type { Attempt, Task } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
 import { useConfirm } from '@/components/confirm'
+import { WaitReasons } from '@/components/wait-reasons'
 
 const Markdown = lazy(() => import('@/components/markdown'))
 const Rendered = ({ text }: { text: string }) => <Card className="p-4"><Suspense fallback={<Loading />}><Markdown text={text} /></Suspense></Card>
@@ -109,21 +110,6 @@ function Detail({ task }: { task: Task }) {
           </div>
         : <Empty title="Nothing has run yet">The log appears here once the machine starts this task.</Empty>)}
     </Page>
-  )
-}
-
-function WaitReasons({ task }: { task: Task }) {
-  const waiting = ['queued', 'scheduled', 'retry_wait'].includes(task.status)
-  const reasons = useWaitReasons(task.id, waiting).data
-  const zone = useTimezone()
-  if (!waiting || !reasons) return null
-  return (
-    <Notice>
-      <p className="font-medium">{reasons.length ? 'Why this is waiting' : 'Ready. The machine starts it at its next check.'}</p>
-      {reasons.length > 0 && <ul className="mt-1 grid gap-0.5 text-muted-foreground">{reasons.map((r, i) => (
-        <li key={i}>{r.task_id ? <Link className="underline underline-offset-2" to={`/tasks/${r.task_id}`}>{describeWait(r, zone)}</Link> : describeWait(r, zone)}</li>
-      ))}</ul>}
-    </Notice>
   )
 }
 

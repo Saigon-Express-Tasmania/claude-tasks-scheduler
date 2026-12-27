@@ -69,7 +69,7 @@ function Form({ project, workers }: { project?: Project; workers: Worker[] }) {
           <Card className="grid gap-4 p-4">
             <Field label="Name"><Input value={form.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Space Miner" /></Field>
             <Field label="Machine"><Select value={form.worker_id} onChange={(e) => set({ worker_id: e.target.value })}>{workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>
-            <Field label="Directory on the machine" hint={path && worker?.last_heartbeat_at && !listed
+            <Field label="Directory on the machine" hint={path && worker?.hostname && !listed
               ? <span className="text-waiting">Not in this machine’s allowlist. On the machine, run: <code className="font-mono">claude-scheduler-worker add-project {path}</code></span>
               : fullAccess ? 'This machine has full access: any directory its user can write to.' : 'The machine only accepts directories from its own allowlist.'}>
               <Input value={form.local_path} onChange={(e) => set({ local_path: e.target.value })} list="paths" placeholder="/home/dev/games/space-miner" className="font-mono" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
@@ -91,7 +91,7 @@ function Form({ project, workers }: { project?: Project; workers: Worker[] }) {
               }}>{Object.entries(PROFILES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}</Select>
             </Field>
             <Field label="Time limit (minutes)"><Input {...count('default_timeout_minutes', 1, 1440)} /></Field>
-            <Field label="Tasks at once" hint="More than one works in the same files."><Input {...count('max_concurrency', 1, 16)} /></Field>
+            <Field label="Tasks at once" hint="Keep 1, so that queues of this project take turns. More would change the same files at once."><Input {...count('max_concurrency', 1, 16)} /></Field>
             <Field label="Attempts"><Input {...count('default_max_attempts', 1, 20)} /></Field>
             <Field label="First retry after (seconds)" hint="Doubles with every attempt."><Input {...count('retry_backoff_seconds', 5, 86400)} /></Field>
           </Card>

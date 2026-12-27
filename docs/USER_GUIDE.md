@@ -36,6 +36,13 @@ Write release notes ...
 
 ## Queues
 
+A queue belongs to one project and runs its tasks one after another. Several queues work like parallel lanes:
+
+- **Queues of different projects run side by side.** Each project has one running task at a time, so five projects can have five.
+- **Queues of the same project take turns**, one task each, because two tasks at once would change the same files. A waiting queue names the task it waits for and continues when that one ends. A task with a higher **Priority** goes first.
+- Projects count as one here if they use the same directory, or if one directory is inside the other.
+- Running tasks share your Claude limit, the computer's memory and its network ports. To allow fewer at once, open the machine and lower **Tasks at once**. The highest value is 16.
+
 | If a task fails | |
 | --- | --- |
 | Stop the queue | Later tasks wait until you retry or skip it (default) |
@@ -48,8 +55,8 @@ Write release notes ...
 - **Earliest start:** in the queue's **Settings**, choose the earliest date and time for the queue. The queue still has to be started. Then it waits for that time by itself, and pausing or resuming keeps the date. To begin sooner, choose **Start now, ignore the date** in the queue's menu.
 - You can add, edit and reorder tasks that have not started while the queue is running. Drag the handle, or focus it and use Space and the arrow keys.
 - Tasks added to a started queue are drafts until you press **Start drafts** or **Queue task**.
-- **Tasks at once** above 1 gives up the strict order. The project and the machine have their own limits, and both are 1 by default, because parallel tasks would edit the same files.
-- **Run now** on one task ignores the queue's order, its schedule and quiet hours. It still respects explicit dependencies and waits while the machine is busy.
+- **Tasks at once** above 1 in a queue gives up its strict order. It has an effect only if you raise it in the project too, and then tasks edit the same files at the same time.
+- **Run now** on one task ignores the queue's order, its schedule and quiet hours. It still respects explicit dependencies and waits while the project has a running task.
 
 ## Which Claude session?
 

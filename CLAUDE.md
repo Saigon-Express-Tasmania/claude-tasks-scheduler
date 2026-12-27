@@ -16,6 +16,7 @@ Schedules prompts and supervises Claude Code on the owner's computers. Static Re
 - Scheduling rules belong in SQL. If a rule can block a task, add it to `private.task_wait_reasons`, which both the claim and the dashboard use.
 - Every new table needs RLS and explicit grants. Every `security definer` function needs `set search_path = ''`, a check of the caller, and its execute grant in the final block of the migration.
 - Claims stay a single atomic function. An expired lease never makes a task run again.
+- By default, one running task per project directory: queues of one project take turns, queues of different projects run side by side.
 - Applied migrations are not edited. Add a new file with a later timestamp.
 - Subprocesses get argument lists, never shell strings. Prompts go through standard input.
 - The worker never pushes, resets, cleans or discards, and it refuses to run as root.

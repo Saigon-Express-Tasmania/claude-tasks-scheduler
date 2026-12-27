@@ -8,6 +8,7 @@ import signal
 import sys
 
 import pytest
+from claude_scheduler_worker import cli
 from claude_scheduler_worker.config import add_project, save_credentials
 from claude_scheduler_worker.daemon import AlreadyRunning, Daemon
 from test_worker import alive
@@ -68,7 +69,8 @@ log_upload_seconds = 0.2
 [execution]
 cancel_grace_seconds = 1
 """)
-        add_project(config, machine.dir, False, [])
+        for allowed in machine.config.projects:
+            add_project(config, allowed.path, False, [])
     source = os.path.join(os.path.dirname(__file__), "..", "src")
     return await asyncio.create_subprocess_exec(sys.executable, "-m", "claude_scheduler_worker", "--config-dir", str(config), "run",
                                                 env={**os.environ, "PYTHONPATH": source}, stderr=asyncio.subprocess.DEVNULL)
@@ -76,26 +78,27 @@ cancel_grace_seconds = 1
 
 async def test_crash_never_repeats_a_started_task(machine):
     queue, (task, following) = machine.queue("FAKE: once sleep 60", "Next")
+    _, (parallel,) = machine.queue("FAKE: sleep 60", project=machine.add_project("ships"))
     worker = await start_process(machine)
-    child_file = machine.dir / ".fake-claude-child"
-    await machine.until(child_file.exists, message="Claude to start")
+    await machine.until(lambda: len(list(machine.dir.parent.glob("*/.fake-claude-child"))) == 2, message="Claude to start twice")
     await machine.until(lambda: machine.owner.row("tasks", task)["claude_session_id"], message="session upload")
-    claude_pid = machine.calls()[0]["pid"]
+    claude_pids = [call["pid"] for call in machine.calls()]
     worker.kill()  # SIGKILL: no chance to clean up
     await worker.wait()
-    assert alive(claude_pid)  # an orphan is still working in the project
+    assert len(claude_pids) == 2 and all(alive(pid) for pid in claude_pids)  # orphans are still working in both projects
 
     worker = await start_process(machine)
     try:
-        await machine.until_status(task, "interrupted")
-        assert not alive(claude_pid)
+        for started in (task, parallel):
+            await machine.until_status(started, "interrupted")
+        assert not any(alive(pid) for pid in claude_pids)
         await asyncio.sleep(0.8)
-        assert len(machine.calls()) == 1  # held for inspection, not repeated
+        assert len(machine.calls()) == 2  # held for inspection, not repeated
         assert machine.owner.row("queues", queue)["pause_reason"] == "recovery" and machine.owner.status(following) == "queued"
         session = machine.owner.row("tasks", task)["claude_session_id"]
         machine.owner.api.rpc("retry_task", p_task_id=task)
         await machine.until_status(following, "completed")
-        assert machine.calls()[1]["options"]["--resume"] == session
+        assert machine.calls()[2]["options"]["--resume"] == session
     finally:
         worker.send_signal(signal.SIGTERM)
         assert await asyncio.wait_for(worker.wait(), 20) == 0
@@ -128,12 +131,12 @@ async def test_result_survives_a_restart_while_offline(machine):
 
 
 async def test_graceful_stop_reports_the_interruption(machine):
-    task = machine.run_task("FAKE: sleep 60")
+    tasks = [machine.run_task("FAKE: sleep 60"), *machine.queue("FAKE: sleep 60", project=machine.add_project("ships"))[1]]
     machine.start()
-    await machine.until((machine.dir / ".fake-claude-child").exists, message="Claude to start")
+    await machine.until(lambda: len(list(machine.dir.parent.glob("*/.fake-claude-child"))) == 2, message="Claude to start twice")
     await machine.stop()
-    row = machine.owner.row("tasks", task)
-    assert (row["status"], row["failure_class"]) == ("interrupted", "interrupted") and "worker was stopped" in row["failure_reason"]
+    for row in (machine.owner.row("tasks", task) for task in tasks):
+        assert (row["status"], row["failure_class"]) == ("interrupted", "interrupted") and "worker was stopped" in row["failure_reason"]
 
 
 async def test_claude_crash_needs_inspection(machine):
@@ -191,3 +194,17 @@ async def test_token_is_refreshed(machine):
     machine.daemon.client._access_token = "e30.e30.invalid"
     task = machine.run_task("Hi")
     await machine.until_status(task, "completed")
+
+
+async def test_stopping_shows_the_machine_as_offline_at_once(machine, capsys):
+    heartbeat = lambda: machine.owner.row("workers", machine.worker_id)["last_heartbeat_at"]  # noqa: E731
+    machine.start()
+    await machine.until(heartbeat, message="heartbeat")
+    assert await cli._run_checks(machine.config, machine.credentials) in (0, 1)
+    assert heartbeat()  # a check beside a running worker leaves it online
+    await machine.stop()
+    assert heartbeat() is None
+    await cli._run_checks(machine.config, machine.credentials)
+    assert "Heartbeat accepted" in capsys.readouterr().out and heartbeat() is None
+    machine.start()
+    await machine.until(heartbeat, message="heartbeat after a restart")

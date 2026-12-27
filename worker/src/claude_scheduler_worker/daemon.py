@@ -169,6 +169,11 @@ class Daemon:
                 await self._send_logs()
         except (TimeoutError, ApiError, *UNAVAILABLE):
             log.info("Results will be sent after the next start")
+        try:
+            async with asyncio.timeout(5):
+                await self.client.rpc("report_worker_stopped")
+        except (TimeoutError, ApiError, *UNAVAILABLE):
+            log.info("The dashboard shows this machine as offline within three minutes")
         if self._notifications:
             await asyncio.wait(self._notifications, timeout=5)
 

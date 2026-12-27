@@ -132,18 +132,25 @@ def _projects(options) -> int:
     return 0
 
 
+def _is_running(state: Path) -> bool:
+    if not (state / "worker.lock").exists():
+        return False
+    with open(state / "worker.lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return False
+        except BlockingIOError:
+            return True
+
+
 def _status(options) -> int:
     state = load_config(options.config_dir).state_dir
     if not (state / "state.db").exists():
         print("The worker has not run yet.")
         return 0
-    with open(state / "worker.lock", "a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            print("The worker is not running.")
-            return 0
-        except BlockingIOError:
-            pass
+    if not _is_running(state):
+        print("The worker is not running.")
+        return 0
     store = Store(state / "state.db")
     tasks = [json.loads(row["payload"])["title"] for row in store.unfinished()]
     store.close()
@@ -194,6 +201,8 @@ async def _run_checks(config: Config, credentials: Credentials) -> int:
                 report(not missing, f"Project \"{project['name']}\": {'; '.join(missing) or project['local_path']}")
             except PathNotAllowed as error:
                 report(False, f"Project \"{project['name']}\": {error}")
+        if not _is_running(config.state_dir):
+            await client.rpc("report_worker_stopped")  # this check alone must not look like a running worker
     except AccessRevoked as error:
         report(False, "This account is not registered as a machine. Register it in the dashboard under Machines."
                if str(error) == "worker_not_registered" else "This machine's access was revoked")

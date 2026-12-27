@@ -47,7 +47,7 @@ export function QueueForm({ queue, onClose, projectId }: { queue?: QueueOverview
     </>}>
       <div className="grid gap-4">
         <Field label="Name"><Input autoFocus value={form.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Holiday sprint" /></Field>
-        <Field label="Project" hint={queue?.total ? 'A queue that has tasks stays in its project.' : undefined}>
+        <Field label="Project" hint={queue?.total ? 'A queue that has tasks stays in its project.' : 'Queues of different projects run side by side. Queues of one project take turns.'}>
           <Select value={project} disabled={Boolean(queue?.total)} onChange={(e) => set({ project_id: e.target.value })}>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         </Field>
         <Field label="If a task fails" hint={FAILURE_POLICIES[form.failure_policy].hint}>
@@ -89,7 +89,7 @@ export default function Queues() {
       <Loaded query={query}>
         {(queues) => queues.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{queues.map((q) => <QueueCard key={q.id} queue={q} />)}</div>
           : tab === 'archived' ? <Empty title="No archived queues" />
-            : <Empty title="No queues yet" action={hasProject ? <Button onClick={() => setCreating(true)}>New queue</Button> : <Button asChild><Link to="/projects/new">Create a project first</Link></Button>}>A queue runs prompts one after another on one machine, now or at a time you choose.</Empty>}
+            : <Empty title="No queues yet" action={hasProject ? <Button onClick={() => setCreating(true)}>New queue</Button> : <Button asChild><Link to="/projects/new">Create a project first</Link></Button>}>A queue runs the prompts of one project one after another, now or at a time you choose. Queues of different projects run side by side.</Empty>}
       </Loaded>
       {creating && <QueueForm onClose={() => setCreating(false)} />}
     </Page>

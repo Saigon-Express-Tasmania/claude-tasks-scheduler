@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 import httpx
 from claude_scheduler_worker.notify import Notifier
@@ -38,6 +39,40 @@ async def test_five_prompt_queue_runs_unattended(machine):
     assert attempt == {"status": "completed", "num_turns": 3, "exit_code": 0, "model": "fake-model"}
     info = machine.owner.row("workers", machine.worker_id)
     assert info["claude_version"].startswith("9.9.9") and info["ram_percent"] > 0 and info["disk_free_gb"] > 0
+
+
+async def test_queues_of_different_projects_run_side_by_side(machine):
+    steps = {"tanks": 10, "ships": 11, "banners": 12}
+    lanes = {name: machine.queue(f"{name} one\nFAKE: stream {count}", f"{name} two", project=machine.add_project(name))
+             for name, count in steps.items()}
+    machine.start()
+    await machine.until(lambda: len(machine.daemon.runs) == 3, message="three tasks at once")
+    first = {name: tasks[0] for name, (_, tasks) in lanes.items()}
+    assert {machine.owner.status(task) for task in first.values()} == {"running"}
+    machine.owner.api.rpc("cancel_task", p_task_id=first["ships"])
+    await machine.until_status(first["ships"], "cancelled")
+    for name in ("tanks", "banners"):  # the others go on as if nothing had happened
+        queue, (one, two) = lanes[name]
+        await machine.until(lambda: machine.owner.row("queues", queue)["status"] == "completed", message=f"{name} to finish")
+        assert machine.owner.row("tasks", one)["result_summary"] == f"Finished {steps[name]} steps."
+        assert machine.owner.row("tasks", two)["result_summary"] == f"Done: {name} two"
+        assert machine.owner.row("tasks", one)["attempt_count"] == 1
+        await machine.until(lambda: "Task completed" in machine.cloud_log(one), message="log upload")
+        assert machine.cloud_log(one).count(f" of {steps[name]}") == steps[name]  # every step, and no other task's
+    assert machine.owner.status(lanes["ships"][1][1]) == "queued"
+    assert len(machine.calls()) == 5
+    assert all(call["prompt"].startswith(os.path.basename(call["cwd"])) for call in machine.calls())
+
+
+async def test_queues_of_one_project_take_turns(machine):
+    a, b = machine.queue("A1", "A2")[1], machine.queue("B1", "B2")[1]
+    machine.start()
+    for task in (a[1], b[1]):
+        await machine.until_status(task, "completed")
+    runs = machine.owner.api.get("task_attempts", select="task_id,started_at,finished_at", order="started_at.asc")
+    assert [run["task_id"] for run in runs] == [a[0], b[0], a[1], b[1]]
+    for earlier, later in pairwise(runs):
+        assert datetime.fromisoformat(later["started_at"]) >= datetime.fromisoformat(earlier["finished_at"])
 
 
 async def test_settings_become_arguments(machine):

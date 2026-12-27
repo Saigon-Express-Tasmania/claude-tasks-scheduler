@@ -14,6 +14,7 @@ Your computers make outgoing connections only. There is no server to run, no ope
 ## What it does
 
 - Queues that run prompts one after another, now, at a set time, or in a nightly window
+- Several projects at once: each queue is a lane of its own, and queues of one project take turns
 - Recurring prompts, quiet hours, dependencies, and retries that continue the same Claude session
 - Waiting and resuming by itself when your Claude usage limit is reached
 - Pause, resume, stop, retry and skip from anywhere, with an honest display of what the computer has confirmed

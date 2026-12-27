@@ -67,15 +67,16 @@ class ClaudeCli:
         if not version:
             raise ClaudeMissing(f"`{self.command} --version` failed")
         if version != self.version:
-            _, self.help = await self._run("--help")
-            self.unlisted = set()
+            _, listed = await self._run("--help")
+            unlisted = set()
             for flag in UNLISTED_FLAGS:
-                if flag not in self.help:
+                if flag not in listed:
                     # Without its value a known flag complains about the argument.
                     _, message = await self._run(flag)
                     if "argument missing" in message:
-                        self.unlisted.add(flag)
-            self.version = version
+                        unlisted.add(flag)
+            # In one step: another task may be building its arguments right now.
+            self.version, self.help, self.unlisted = version, listed, unlisted
         return version
 
     def supports(self, flag: str) -> bool:

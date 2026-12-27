@@ -95,6 +95,46 @@ test('a crashed worker leaves the task for inspection', async ({ page, owner, ma
   expect(machine.calls()[1].options['--resume']).toBeTruthy()
 })
 
+test('projects run side by side, and queues of one project take turns', async ({ page, owner, machine }) => {
+  const { rpc, project, worker } = await setUpProject(owner, machine)
+  const folder = path.join(machine.dir, 'mars-rover')
+  mkdirSync(folder)
+  const [{ id: rover }] = await sql(`insert into public.projects (owner_id, worker_id, name, local_path) values ($1, $2, 'Mars Rover', $3) returning id`, owner.id, worker, folder)
+  const start = async (project: string, name: string, title: string, text: string) => {
+    const [{ id }] = await sql('insert into public.queues (owner_id, project_id, name) values ($1, $2, $3) returning id', owner.id, project, name)
+    const task = await addTask(owner, project, title, text, { queue_id: id })
+    await rpc('start_queue', { p_queue_id: id })
+    return { id, task }
+  }
+  await machine.start({ fullAccess: true })
+  await start(project, 'Levels', 'Draw the first level', 'FAKE: sleep 60')
+  await start(rover, 'Driving', 'Tune the wheels', 'FAKE: sleep 60')
+  await expect.poll(() => machine.calls().map((call) => path.basename(call.cwd)).sort()).toEqual(['mars-rover', 'space-miner'])
+  const held = await start(project, 'Sounds', 'Record the engine', 'Record it.')
+
+  const runningNow = page.locator('section', { has: page.getByRole('heading', { name: 'Running now' }) })
+  await login(page, owner, `/machines/${worker}`)
+  await expect(runningNow.getByRole('link', { name: /Draw the first level/ })).toBeVisible()
+  await expect(runningNow.getByRole('link', { name: /Tune the wheels/ })).toBeVisible()
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/parallel-machine.png`, fullPage: true })
+  await page.goto('/')
+  await expect(page.getByText(/^2 running, CPU/)).toBeVisible()
+  await expect(page.getByRole('link', { name: /Sounds.*Waiting/ })).toBeVisible()
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/parallel-overview.png`, fullPage: true })
+
+  await page.goto(`/queues/${held.id}`)
+  await expect(page.getByText('Next: “Record the engine”')).toBeVisible()
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/parallel-held.png`, fullPage: true })
+  await page.getByRole('link', { name: 'Waiting for “Draw the first level”, which is running in the same project folder' }).click()
+  await page.getByRole('button', { name: 'Stop task' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Stop task' }).click()
+  await page.goto(`/tasks/${held.task}`)
+  await expect(page.getByText('Completed').first()).toBeVisible() // it had only waited for its turn
+  expect(machine.calls()).toHaveLength(3)
+  await page.goto(`/machines/${worker}`)
+  await expect(runningNow.getByRole('link')).toHaveText(/Tune the wheels/) // and the other project was left alone
+})
+
 test('login, deep links, settings, templates and logout', async ({ page, owner, machine }) => {
   await setUpProject(owner, machine)
   await page.goto('/settings')
@@ -296,4 +336,15 @@ test('every queue can be chosen for a new task, whatever draft was left behind',
   await page.reload()
   await expect(prompt(page)).toHaveValue('Orphan')
   await expect(projectBox).toHaveValue(project)
+})
+
+test('a stopped worker is shown as offline without waiting', async ({ page, owner, machine }) => {
+  const { worker } = await setUpProject(owner, machine)
+  await machine.start()
+  await login(page, owner, `/machines/${worker}`)
+  await expect(page.getByText('Online', { exact: true })).toBeVisible()
+  await machine.stop()
+  await page.reload()
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible()
+  await expect(page.getByText('The worker is not running')).toBeVisible()
 })

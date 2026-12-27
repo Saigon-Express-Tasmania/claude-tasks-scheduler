@@ -10,7 +10,7 @@ import { ScheduleDialog } from './schedule-dialog'
 import { Button } from './ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/overlay'
 
-const WAITING: TaskStatus[] = ['scheduled', 'queued', 'retry_wait']
+export const WAITING: TaskStatus[] = ['scheduled', 'queued', 'retry_wait']
 const STUCK: TaskStatus[] = ['failed', 'blocked', 'interrupted']
 const REOPENABLE: TaskStatus[] = ['cancelled', 'skipped']
 

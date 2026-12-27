@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from datetime import UTC, datetime
@@ -243,6 +244,22 @@ async def test_cli_detection(tmp_path, monkeypatch):
         claude.arguments(job(permission_profile="automatic"), config, None)
     with pytest.raises(ClaudeMissing):
         await ClaudeCli("no-such-claude").detect()
+
+
+async def test_parallel_starts_never_see_a_half_finished_detection():
+    claude, run = ClaudeCli(str(FAKE_CLAUDE)), ClaudeCli._run
+
+    async def slow(*args, **options):
+        await asyncio.sleep(0.05 if args == ("--version",) else 0.02)
+        return await run(claude, *args, **options)
+
+    async def start(delay: float) -> bool:
+        await asyncio.sleep(delay)
+        await claude.detect()
+        return claude.supports("--max-turns")
+
+    claude._run = slow
+    assert await asyncio.gather(*(start(i * 0.06) for i in range(5))) == [True] * 5
 
 
 def test_command_line(tmp_path, monkeypatch, capsys):

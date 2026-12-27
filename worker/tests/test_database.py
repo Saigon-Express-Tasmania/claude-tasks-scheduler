@@ -172,7 +172,7 @@ def test_queue_runs_strictly_in_order(setup):
         job = claim(worker)["task"]
         assert job["task_id"] == task
         assert job["previous_task_result"] == (f"result {index - 1}" if index else None)
-        assert claim(worker)["reason"] == "at_capacity"
+        assert claim(worker)["reason"] == "idle"
         outcome = complete(worker, job, result_summary=f"result {index}")
         assert outcome["queue_status"] == ("completed" if index == 4 else "active")
     assert claim(worker)["reason"] == "idle"
@@ -426,6 +426,105 @@ def test_concurrent_claims_respect_default_limits(setup):
     assert sum(1 for r in results if r["task"]) == 1
 
 
+def held_by(owner, task) -> list[tuple]:
+    """Why a task waits, as the dashboard shows it."""
+    return [(r["code"], r.get("task_id")) for r in owner.api.rpc("get_task_wait_reasons", p_task_id=task)]
+
+
+def test_queues_of_different_projects_run_in_parallel(setup):
+    owner, worker_id, worker, _ = setup
+    lanes = []
+    for name in ("tanks", "ships", "banners"):
+        project = owner.project(worker_id, local_path=f"/srv/{name}")
+        queue = owner.queue(project)
+        lanes.append(owner.tasks(project, queue, 2))
+        owner.api.rpc("start_queue", p_queue_id=queue)
+    jobs = [claim(worker)["task"] for _ in lanes]
+    assert [job["task_id"] for job in jobs] == [first for first, _ in lanes]
+    assert claim(worker)["reason"] == "idle"  # inside a queue, the order stays strict
+    complete(worker, jobs[1])
+    assert claim(worker)["task"]["task_id"] == lanes[1][1]  # and no queue waits for another one
+    assert claim(worker)["reason"] == "idle"
+
+
+def test_queues_of_one_project_take_turns(setup):
+    owner, _, worker, project = setup
+    worker.rpc("report_worker_heartbeat", p_info={})
+    queues = [owner.queue(project, name=name) for name in "AB"]
+    a, b = (owner.tasks(project, queue, 2) for queue in queues)
+    for queue in queues:
+        owner.api.rpc("start_queue", p_queue_id=queue)
+    for running, held in ((a[0], b[0]), (b[0], a[1]), (a[1], b[1])):
+        job = claim(worker)["task"]
+        assert job["task_id"] == running
+        assert claim(worker)["task"] is None  # never two at once in one project
+        assert held_by(owner, held) == [("project_busy", running)]
+        complete(worker, job)
+        assert held_by(owner, held) == []
+    assert claim(worker)["task"]["task_id"] == b[1]
+
+
+def test_priority_and_run_now_come_before_turns(setup):
+    owner, _, worker, project = setup
+    queue = owner.queue(project)
+    owner.tasks(project, queue, 2)
+    owner.api.rpc("start_queue", p_queue_id=queue)
+    urgent, now, normal = owner.task(project, priority=5), owner.task(project), owner.task(project)
+    for name, task in (("queue_task", normal), ("queue_task", urgent), ("run_task_now", now)):
+        owner.api.rpc(name, p_task_id=task)
+    order = []
+    while job := claim(worker)["task"]:
+        order.append(job["task_id"])
+        complete(worker, job)
+    assert order[:2] == [now, urgent] and order.index(normal) == 3  # after one task of the queue
+
+
+def test_projects_that_share_a_directory_never_overlap(setup):
+    owner, worker_id, worker, project = setup  # in /srv/game
+    owner.api.rpc("queue_task", p_task_id=owner.task(project))
+    running = claim(worker)["task"]
+    for path in ("/srv/game", "/srv/game/levels", "/srv"):
+        held = owner.task(owner.project(worker_id, local_path=path))
+        owner.api.rpc("queue_task", p_task_id=held)
+        assert claim(worker)["task"] is None, path
+        assert ("project_busy", running["task_id"]) in held_by(owner, held)
+    other_id, other = owner.worker()  # the same path on another computer is another directory
+    for machine, session, path in ((worker_id, worker, "/srv/game-2"), (other_id, other, "/srv/game")):
+        separate = owner.task(owner.project(machine, local_path=path))
+        owner.api.rpc("queue_task", p_task_id=separate)
+        assert claim(session)["task"]["task_id"] == separate
+
+
+def test_machine_limit_can_be_lowered(setup):
+    owner, worker_id, worker, _ = setup
+    assert owner.row("workers", worker_id)["max_concurrency"] == 16
+    owner.api.patch("workers", worker_id, max_concurrency=2)
+    tasks = [owner.task(owner.project(worker_id, local_path=f"/srv/{i}")) for i in range(3)]
+    for task in tasks:
+        owner.api.rpc("queue_task", p_task_id=task)
+    jobs = [claim(worker)["task"] for _ in range(2)]
+    assert claim(worker)["reason"] == "at_capacity" and ("worker_busy", None) in held_by(owner, tasks[2])
+    complete(worker, jobs[0])
+    assert claim(worker)["task"]["task_id"] == tasks[2]
+
+
+def test_usage_limit_holds_and_releases_every_queue(setup):
+    owner, worker_id, worker, _ = setup
+    queues = []
+    for name in ("tanks", "ships"):
+        project = owner.project(worker_id, local_path=f"/srv/{name}")
+        queues.append(owner.queue(project))
+        owner.tasks(project, queues[-1], 1)
+        owner.api.rpc("start_queue", p_queue_id=queues[-1])
+    for job in [claim(worker)["task"] for _ in queues]:
+        assert fail(worker, job, "rate_limited")["task_status"] == "retry_wait"
+    assert {owner.row("queues", q)["pause_reason"] for q in queues} == {"usage_limit"}
+    assert claim(worker)["reason"] == "usage_limited"
+    for table, column in (("workers", "usage_limited_until"), ("queues", "resume_at"), ("tasks", "next_attempt_at")):
+        owner.stack.sql(f"update {table} set {column} = now() - interval '1 second' where owner_id = $1", owner.id)
+    assert claim(worker)["task"] and claim(worker)["task"]
+
+
 def test_repeated_claim_returns_the_same_attempt(setup):
     owner, _, worker, project = setup
     for task in owner.tasks(project, None, 2):
@@ -459,7 +558,7 @@ def test_expired_lease_is_never_repeated_automatically(setup):
     with pytest.raises(RpcError, match="still holds"):
         owner.api.rpc("mark_task_interrupted", p_task_id=task)
     owner.stack.sql("update task_attempts set lease_expires_at = now() - interval '1 hour' where id = $1", job["attempt_id"])
-    assert claim(worker)["reason"] == "at_capacity"
+    assert claim(worker)["task"] is None
     # The same worker reconnects and still knows the execution: it keeps it.
     worker.rpc("report_worker_heartbeat", p_info={"active_attempt_ids": [job["attempt_id"]]})
     assert worker.rpc("renew_task_lease", **lease(job))["cancel_requested"] is False

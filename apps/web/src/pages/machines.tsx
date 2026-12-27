@@ -3,11 +3,12 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Card, Empty, Facts, Loaded, Notice, Page, Section } from '@/components/common'
 import { useConfirm } from '@/components/confirm'
+import { RunningTasks } from '@/components/running-tasks'
 import { WorkerBadge } from '@/components/status'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/form'
 import { Dialog } from '@/components/ui/overlay'
-import { PAUSE_REASONS, formatAgo, formatDateTime, formatDuration, humanize, isOnline } from '@/lib/format'
+import { PAUSE_REASONS, formatDateTime, formatDuration, humanize, isOnline, lastContact } from '@/lib/format'
 import { rpc, updateRow, useAction, useOverview, useTimezone, useWorkerHistory, useWorkers } from '@/lib/query'
 import type { Worker } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
@@ -43,20 +44,19 @@ const metrics = (w: Worker): [string, React.ReactNode][] => [
 export default function Machines() {
   const [adding, setAdding] = useState(false)
   const now = useNow(5000)
-  const running = useOverview().data
+  const overview = useOverview().data
   return (
     <Page title="Machines" actions={<Button onClick={() => setAdding(true)}><Plus />Register machine</Button>}>
       <Loaded query={useWorkers()}>
         {(workers) => workers.length ? (
           <div className="grid gap-3 md:grid-cols-2">
             {workers.map((w) => {
-              const busy = running?.workers.find((x) => x.id === w.id)?.running ?? 0
-              const task = running?.running.find((t) => t.worker_name === w.name)
+              const tasks = overview?.running.filter((t) => t.worker_name === w.name)
               return (
                 <Link key={w.id} to={`/machines/${w.id}`} className="grid gap-3 rounded-lg border bg-card p-4 hover:border-muted-foreground/50">
                   <span className="flex items-center justify-between gap-3"><span className="truncate font-medium">{w.name}</span><WorkerBadge worker={w} now={now} /></span>
-                  <Facts items={[...metrics(w), ['Free slots', `${Math.max(0, w.max_concurrency - busy)} of ${w.max_concurrency}`]]} />
-                  <span className="truncate text-xs text-muted-foreground">{task ? <><span className="text-running">▸</span> {task.title}</> : `Last heartbeat ${formatAgo(w.last_heartbeat_at, now)}`}</span>
+                  <Facts items={[...metrics(w), ['Running', tasks && `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`]]} />
+                  <span className="truncate text-xs text-muted-foreground">{tasks?.length ? <><span className="text-running">▸</span> {tasks.map((t) => t.title).join(', ')}</> : lastContact(w.last_heartbeat_at, now)}</span>
                 </Link>
               )
             })}
@@ -85,9 +85,7 @@ function Detail({ worker: w }: { worker: Worker }) {
   const now = useNow(5000)
   const confirm = useConfirm()
   const history = useWorkerHistory(w.id)
-  const current = useOverview().data
-  const task = current?.running.find((t) => t.worker_name === w.name)
-  const busy = current?.workers.find((x) => x.id === w.id)?.running ?? 0
+  const running = useOverview().data?.running.filter((t) => t.worker_name === w.name)
   const [relinking, setRelinking] = useState(false)
   const [slots, setSlots] = useState(String(w.max_concurrency))
   const online = isOnline(w.last_heartbeat_at, now)
@@ -97,15 +95,15 @@ function Detail({ worker: w }: { worker: Worker }) {
   const limited = w.usage_limited_until && Date.parse(w.usage_limited_until) > now
 
   return (
-    <Page title={w.name} back={{ to: '/machines', label: 'Machines' }} meta={<><WorkerBadge worker={w} now={now} /><span>Last heartbeat {formatAgo(w.last_heartbeat_at, now)}</span></>}
+    <Page title={w.name} back={{ to: '/machines', label: 'Machines' }} meta={<><WorkerBadge worker={w} now={now} /><span>{lastContact(w.last_heartbeat_at, now)}</span></>}
       actions={w.status === 'revoked' ? <Button onClick={() => setRelinking(true)}>Give new identity</Button> : <>
         {w.status !== 'active' && <Button disabled={act.isPending} onClick={() => act.mutate('resume')}><Play />Resume</Button>}
         {w.status === 'active' && <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate('pause')}><Pause />Pause</Button>}
         {w.status !== 'disabled' && <Button variant="outline" disabled={act.isPending} onClick={async () => {
-          if (await confirm({ title: `Disable “${w.name}”?`, action: 'Disable', description: 'It starts no more tasks until you resume it. The current task finishes.' })) act.mutate('disable')
+          if (await confirm({ title: `Disable “${w.name}”?`, action: 'Disable', description: 'It starts no more tasks until you resume it. Running tasks finish.' })) act.mutate('disable')
         }}><Ban />Disable</Button>}
         <Button variant="destructive" disabled={act.isPending} onClick={async () => {
-          if (await confirm({ title: `Revoke access for “${w.name}”?`, action: 'Revoke access', destructive: true, description: 'It loses all access at once and stops its current task. To use it again you have to give it a new Supabase user.' })) act.mutate('revoke')
+          if (await confirm({ title: `Revoke access for “${w.name}”?`, action: 'Revoke access', destructive: true, description: 'It loses all access at once and stops its running tasks. To use it again you have to give it a new Supabase user.' })) act.mutate('revoke')
         }}><ShieldOff />Revoke</Button>
       </>}>
       {w.status_reason && w.status_reason !== 'manual' && w.status !== 'revoked' && <Notice tone="hold"><p className="font-medium">{PAUSE_REASONS[w.status_reason] ?? humanize(w.status_reason)}</p><p className="mt-0.5 text-muted-foreground">Run <code className="font-mono text-xs">claude auth login</code> on the machine, then resume it.</p></Notice>}
@@ -113,10 +111,10 @@ function Detail({ worker: w }: { worker: Worker }) {
       <Card className="p-4">
         <Facts items={[
           ['Hostname', w.hostname], ['Operating system', w.os], ['Worker version', w.worker_version], ['Claude Code version', w.claude_version],
-          ...metrics(w), ['Free slots', `${Math.max(0, w.max_concurrency - busy)} of ${w.max_concurrency}`],
-          ['Current task', task ? <Link className="underline underline-offset-2" to={`/tasks/${task.id}`}>{task.title}</Link> : 'None'],
+          ...metrics(w),
         ]} />
       </Card>
+      {running && <Section title="Running now"><RunningTasks tasks={running} now={now} /></Section>}
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Recent runs">
           <Loaded query={history}>{({ attempts }) => attempts.length ? <Card><ul>{attempts.map((a) => (
@@ -140,6 +138,7 @@ function Detail({ worker: w }: { worker: Worker }) {
               : w.allowed_paths.length ? <ul className="grid gap-1 font-mono text-xs">{w.allowed_paths.map((p) => <li key={p}>{p}</li>)}</ul> : <p className="text-muted-foreground">None yet. On the machine, run <code className="font-mono text-xs">claude-scheduler-worker add-project PATH</code>.</p>}
           </Section>
           <Section title="Tasks at once">
+            <p className="text-muted-foreground">How many tasks may run side by side on this machine, normally one per project. Lower it if the computer gets slow or your Claude limit runs out too soon.</p>
             <div className="flex gap-2"><Input type="number" min={1} max={16} value={slots} aria-label="Tasks at once" className="w-24 bg-card" onChange={(e) => setSlots(e.target.value)} />
               <Button variant="outline" disabled={saveSlots.isPending || Number(slots) === w.max_concurrency || !(Number(slots) >= 1 && Number(slots) <= 16)} onClick={() => saveSlots.mutate()}>Save</Button></div>
           </Section>

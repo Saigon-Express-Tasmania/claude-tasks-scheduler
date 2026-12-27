@@ -6,6 +6,10 @@ export const OFFLINE_AFTER = 3 * 60_000
 export const isOnline = (lastHeartbeat: string | null, now = Date.now()) =>
   lastHeartbeat !== null && now - Date.parse(lastHeartbeat) < OFFLINE_AFTER
 
+/** Without a heartbeat the worker was stopped, or it never ran. */
+export const lastContact = (lastHeartbeat: string | null, now = Date.now()) =>
+  lastHeartbeat ? `Last heartbeat ${formatAgo(lastHeartbeat, now)}` : 'The worker is not running'
+
 export const formatTime = (value: string, timeZone: string) =>
   new Intl.DateTimeFormat(undefined, { timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 
@@ -116,12 +120,12 @@ export function describeWait(reason: WaitReason, timeZone: string): string {
     case 'queue_window': return `Outside the queue's window (${time(reason.start)}–${time(reason.end)})`
     case 'earlier_task': return `Waiting for “${reason.title}” (${humanize(reason.status ?? '')})`
     case 'queue_busy': return 'Another task of this queue is running'
-    case 'project_busy': return 'Another task of this project is running'
+    case 'project_busy': return reason.title ? `Waiting for “${reason.title}”, which is running in the same project folder` : 'Another task of this project is running'
     case 'quiet_hours': return `Quiet hours (${time(reason.start)}–${time(reason.end)})`
     case 'worker_not_active': return `${reason.title} is ${reason.status}${reason.reason && reason.reason !== 'manual' ? `: ${PAUSE_REASONS[reason.reason] ?? reason.reason}` : ''}`
     case 'usage_limited': return `Claude usage limit until ${until}`
-    case 'worker_busy': return `${reason.title} is busy with another task`
-    case 'worker_offline': return `${reason.title} is offline (last seen ${formatAgo(reason.since)})`
+    case 'worker_busy': return `${reason.title} is already running as many tasks as you allow`
+    case 'worker_offline': return reason.since ? `${reason.title} is offline (last seen ${formatAgo(reason.since)})` : `The worker on ${reason.title} is not running`
     default: return humanize(reason.code)
   }
 }

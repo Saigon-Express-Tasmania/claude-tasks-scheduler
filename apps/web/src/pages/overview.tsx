@@ -2,9 +2,10 @@ import { Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { Card, Empty, Loaded, Page, Section } from '@/components/common'
 import { QueueCard } from '@/components/queue-card'
+import { RunningTasks } from '@/components/running-tasks'
 import { TaskBadge, WorkerBadge } from '@/components/status'
 import { Button } from '@/components/ui/button'
-import { formatAgo, formatDateTime, formatDuration, humanize, isOnline } from '@/lib/format'
+import { formatAgo, formatDateTime, humanize, isOnline, lastContact } from '@/lib/format'
 import { useOverview, useTimezone } from '@/lib/query'
 import type { AuditLog, Overview as OverviewData } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
@@ -53,17 +54,7 @@ function Dashboard({ data }: { data: OverviewData }) {
       </Card>
 
       <Section title="Running now">
-        {data.running.length ? (
-          <Card><ul>{data.running.map((task) => (
-            <li key={task.id} className="border-b last:border-b-0">
-              <Link to={`/tasks/${task.id}`} className="grid gap-1 px-4 py-3 hover:bg-raised">
-                <span className="flex items-center gap-3"><span className="truncate font-medium">{task.title}</span><TaskBadge status="running" cancelling={Boolean(task.cancel_requested_at)} className="ml-auto" /><span className="shrink-0 text-xs tabular">{formatDuration(now - Date.parse(task.started_at))}</span></span>
-                <span className="truncate text-xs text-muted-foreground">{[task.project_name, task.queue_name, task.worker_name].filter(Boolean).join(' · ')}</span>
-                {task.progress && <span className="truncate font-mono text-xs text-muted-foreground"><span className="text-running">▸</span> {task.progress}</span>}
-              </Link>
-            </li>
-          ))}</ul></Card>
-        ) : <p className="text-muted-foreground">Nothing is running.</p>}
+        <RunningTasks tasks={data.running} now={now} />
       </Section>
 
       {data.attention.length > 0 && (
@@ -96,7 +87,7 @@ function Dashboard({ data }: { data: OverviewData }) {
             <li key={w.id}><Link to={`/machines/${w.id}`} className="grid">
               <span className="flex items-center gap-3"><span className="truncate font-medium">{w.name}</span><WorkerBadge worker={w} now={now} /></span>
               <span className="text-xs text-muted-foreground tabular">{w.usage_limited_until && Date.parse(w.usage_limited_until) > now ? `Usage limit until ${formatDateTime(w.usage_limited_until, zone)}`
-                : isOnline(w.last_heartbeat_at, now) ? `${w.running}/${w.max_concurrency} slots, CPU ${Math.round(w.cpu_percent ?? 0)}%, RAM ${Math.round(w.ram_percent ?? 0)}%` : `Last seen ${formatAgo(w.last_heartbeat_at, now)}`}</span>
+                : isOnline(w.last_heartbeat_at, now) ? `${w.running} running, CPU ${Math.round(w.cpu_percent ?? 0)}%, RAM ${Math.round(w.ram_percent ?? 0)}%` : lastContact(w.last_heartbeat_at, now)}</span>
             </Link></li>
           ))}</ul>
         </Section>
