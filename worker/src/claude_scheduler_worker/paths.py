@@ -1,4 +1,4 @@
-"""Project directories must be allowlisted on this machine."""
+"""Project directories must be allowlisted on this machine, unless it grants full access."""
 
 from __future__ import annotations
 
@@ -10,6 +10,11 @@ from .config import AllowedProject, Config
 
 class PathNotAllowed(Exception):
     pass
+
+
+def allowed_paths(config: Config) -> list[str]:
+    """What the dashboard shows. "/" stands for full access."""
+    return ["/"] if config.full_access else [str(p.path) for p in config.projects]
 
 
 def resolve_project(config: Config, requested: str) -> tuple[Path, AllowedProject]:
@@ -39,6 +44,8 @@ def resolve_project(config: Config, requested: str) -> tuple[Path, AllowedProjec
             continue
         if path == allowed or path.is_relative_to(allowed):
             matches.append((len(allowed.parts), allowed, entry))
+    if config.full_access:
+        matches = [(0, path, AllowedProject(path, allow_trusted=True, any_test_command=True))]
     if not matches:
         raise PathNotAllowed(f"{path} is not in this machine's allowlist. On the machine, run: "
                              f"claude-scheduler-worker add-project {path}")

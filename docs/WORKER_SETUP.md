@@ -53,6 +53,18 @@ claude-scheduler-worker add-project ~/games/space-miner --test-command "npm test
 - A test command from the dashboard only runs if exactly that command is allowed here. It runs without a shell, so `&&` and `|` do not work. Put combinations into a script.
 - `--trusted` also allows the trusted permission profile in this directory. [Read this first](SECURITY.md#permission-profiles).
 
+To stop listing directories, give the worker full access. It then accepts every directory your user can write to, every test command and the trusted profile. [Read what this exposes](SECURITY.md#full-access).
+
+```bash
+claude-scheduler-worker full-access on
+```
+
+```bash
+systemctl --user restart claude-scheduler
+```
+
+`full-access off` returns to the list, which is kept.
+
 Apply the change with a restart, and list what is allowed:
 
 ```bash

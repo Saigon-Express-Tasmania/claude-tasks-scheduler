@@ -55,7 +55,7 @@ Recurring tasks and log cleanup have no scheduler of their own. Worker requests 
 
 - **A systemd user service** instead of a system service: no root anywhere, and Claude Code finds its login and tools.
 - **One Supabase user per computer** instead of a shared key: access can be limited and revoked individually.
-- **Local allowlists** for directories, test commands and the trusted profile: the cloud cannot extend its own reach.
+- **Local allowlists** for directories, test commands and the trusted profile: the cloud cannot extend its own reach. The computer's owner can switch them off locally with `full-access on`.
 - **Times are stored in UTC.** The owner's timezone is applied in the database for windows, quiet hours and recurrence, including clock changes.
 - **A hand-written service worker** of about 50 lines caches only the page itself, never data.
 

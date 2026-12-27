@@ -135,8 +135,9 @@ function Detail({ worker: w }: { worker: Worker }) {
               </li>
             ))}</ul></Card> : <p className="text-muted-foreground">No commands have been sent.</p>}</Loaded>
           </Section>
-          <Section title="Allowlisted directories">
-            {w.allowed_paths.length ? <ul className="grid gap-1 font-mono text-xs">{w.allowed_paths.map((p) => <li key={p}>{p}</li>)}</ul> : <p className="text-muted-foreground">None yet. On the machine, run <code className="font-mono text-xs">claude-scheduler-worker add-project PATH</code>.</p>}
+          <Section title="Allowed directories">
+            {w.allowed_paths.includes('/') ? <div className="grid gap-1"><p className="font-medium">Full access</p><p className="text-muted-foreground">Tasks may use every directory that the machine’s user can write to, every test command and the trusted profile. To limit it again, run <code className="font-mono text-xs">claude-scheduler-worker full-access off</code> on the machine and restart the worker.</p></div>
+              : w.allowed_paths.length ? <ul className="grid gap-1 font-mono text-xs">{w.allowed_paths.map((p) => <li key={p}>{p}</li>)}</ul> : <p className="text-muted-foreground">None yet. On the machine, run <code className="font-mono text-xs">claude-scheduler-worker add-project PATH</code>.</p>}
           </Section>
           <Section title="Tasks at once">
             <div className="flex gap-2"><Input type="number" min={1} max={16} value={slots} aria-label="Tasks at once" className="w-24 bg-card" onChange={(e) => setSlots(e.target.value)} />

@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
 import { type Page, devices } from '@playwright/test'
 import { type Account, type Machine, addTask, expect, login, setUpProject, sql, test } from './helpers'
 
@@ -185,4 +187,34 @@ test('every page fits a phone and a desktop', async ({ page, owner, machine, bro
   }))
   expect(wide).toEqual([])
   await phone.context().close()
+})
+
+test('full access is shown and works in a directory that is not listed', async ({ page, owner, machine }) => {
+  const { worker } = await setUpProject(owner, machine)
+  const directory = path.join(machine.dir, 'unlisted')
+  mkdirSync(directory)
+  await machine.start({ fullAccess: true })
+  await expect.poll(async () => (await sql('select allowed_paths from public.workers where id = $1', worker))[0].allowed_paths).toEqual(['/'])
+  await login(page, owner, `/machines/${worker}`)
+  await expect(page.getByText('Full access', { exact: true })).toBeVisible()
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/full-access-machine.png`, fullPage: true })
+
+  await page.goto('/projects/new')
+  await page.getByLabel('Name', { exact: true }).fill('Anywhere')
+  await page.getByLabel('Directory on the machine').fill(directory)
+  await expect(page.getByText('This machine has full access')).toBeVisible()
+  await expect(page.getByText('Not in this machine’s allowlist')).toBeHidden()
+  await page.getByLabel('Permissions').selectOption('trusted')
+  await expect(page.getByText('it takes effect with the next task')).toBeVisible()
+  await page.getByRole('button', { name: 'Use trusted profile' }).click()
+  await expect(page.getByText('This machine allows it everywhere')).toBeVisible()
+  await page.getByLabel('Test command').fill('test -d .')
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/full-access-project.png`, fullPage: true })
+  await page.getByRole('button', { name: 'Create project' }).click()
+  await expect(page.getByRole('link', { name: /Anywhere/ })).toBeVisible()
+
+  const [project] = await sql("select id from public.projects where name = 'Anywhere' and owner_id = $1", owner.id)
+  const task = await addTask(owner, project.id, 'Try it', 'Do something', { status: 'queued' })
+  await expect.poll(async () => (await sql('select status from public.tasks where id = $1', task))[0].status, { timeout: 20_000 }).toBe('completed')
+  expect(machine.calls()[0].cwd).toBe(directory)
 })

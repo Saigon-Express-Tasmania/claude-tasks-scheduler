@@ -20,6 +20,7 @@ from .config import Config, Credentials
 from .executor import Run, stop_group
 from .metrics import Metrics, process_start_time
 from .notify import Notifier
+from .paths import allowed_paths
 from .redact import Redactor
 from .store import Store
 
@@ -57,7 +58,8 @@ class Daemon:
         loop = asyncio.get_running_loop()
         for name in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(name, self.stop)
-        log.info("Worker %s started with %d allowlisted project directories", __version__, len(self.config.projects))
+        log.info("Worker %s started with %s", __version__, "full access to every directory" if self.config.full_access
+                 else f"{len(self.config.projects)} allowlisted project directories")
         await self.recover()
         loops = [asyncio.create_task(self._forever(step)) for step in (self._heartbeat, self._work, self._upload_logs, self._maintain)]
         try:
@@ -181,7 +183,7 @@ class Daemon:
         active = [a for a, _ in self.runs.items()] + [r["attempt_id"] for r in self.store.pending_results()]
         reply = await self.client.rpc("report_worker_heartbeat", p_info=info | {
             "worker_version": __version__, "claude_version": self.claude.version or None,
-            "allowed_paths": [str(p.path) for p in self.config.projects],
+            "allowed_paths": allowed_paths(self.config),
             "active_attempt_ids": active, "pending_claim_id": self.store.claim_id()})
         self._set_status(reply["status"])
         self.max_concurrency = reply["max_concurrency"]

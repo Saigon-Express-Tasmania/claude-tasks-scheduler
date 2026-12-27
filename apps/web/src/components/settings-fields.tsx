@@ -6,7 +6,7 @@ export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 export const PROFILES = {
   restricted: { label: 'Restricted', hint: 'Only the approved tools on the machine. Everything else is denied.' },
   automatic: { label: 'Automatic', hint: 'Claude Code decides per action which ones are safe.' },
-  trusted: { label: 'Trusted isolated environment', hint: 'Skips all permission checks. Must also be enabled on the machine for this directory.' },
+  trusted: { label: 'Trusted isolated environment', hint: 'Skips all permission checks. The machine must allow it for this directory or have full access.' },
 } as const
 
 const number = (text: string) => text === '' ? null : Number(text)

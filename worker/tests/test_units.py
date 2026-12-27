@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 import pytest
 from claude_scheduler_worker import cli
 from claude_scheduler_worker.claude_cli import ClaudeCli, ClaudeMissing, ProfileUnavailable, StreamParser, compose_prompt, judge, reset_time
-from claude_scheduler_worker.config import ConfigError, Credentials, add_project, load_config, load_credentials, save_credentials
+from claude_scheduler_worker.config import ConfigError, Credentials, add_project, load_config, load_credentials, save_credentials, set_full_access
 from claude_scheduler_worker.paths import PathNotAllowed, resolve_project
 from claude_scheduler_worker.redact import MASK, Redactor
 from claude_scheduler_worker.store import Store
@@ -130,6 +130,38 @@ def test_paths(tmp_path):
     config.projects.append(type(config.projects[0])(tmp_path))  # an entry that covers the credentials
     with pytest.raises(PathNotAllowed, match="credentials"):
         resolve_project(config, str(tmp_path))
+
+
+def test_full_access(tmp_path):
+    project = tmp_path / "anything"
+    project.mkdir()
+    config = fast_config(tmp_path, [])
+    with pytest.raises(PathNotAllowed):
+        resolve_project(config, str(project))
+    config.full_access = True
+    path, entry = resolve_project(config, str(project))
+    assert path == project and entry.allow_trusted and entry.allows_test("make check")
+    for bad in ("/", str(tmp_path), str(config.config_dir), str(tmp_path / "missing")):
+        with pytest.raises(PathNotAllowed):
+            resolve_project(config, bad)
+
+
+@pytest.mark.parametrize("text", ["", "# mine\n[worker]\nclaude_command = \"x\"\n", "[worker]\nfull_access = false # no\n",
+                                  "[[projects]]\npath = \"/a\"\n", "[polling]\nidle_seconds = 5"])
+def test_full_access_switch_keeps_other_settings(tmp_path, text):
+    (tmp_path / "config.toml").write_text(text)
+    before = load_config(tmp_path)
+    assert not before.full_access
+    set_full_access(tmp_path, True)
+    assert load_config(tmp_path).full_access
+    set_full_access(tmp_path, False)
+    assert load_config(tmp_path) == before
+
+
+def test_full_access_must_be_a_boolean(tmp_path):
+    (tmp_path / "config.toml").write_text('[worker]\nfull_access = "false"\n')
+    with pytest.raises(ConfigError, match="true or false"):
+        load_config(tmp_path)
 
 
 def test_config_round_trip_and_validation(tmp_path):

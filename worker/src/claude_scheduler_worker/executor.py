@@ -174,7 +174,7 @@ class Run:
             return Verdict("permission_required", "The trusted profile is not enabled for this directory on this machine. "
                                                   f"Set allow_trusted = true for it in {self.config.config_dir / 'config.toml'}.")
         tests = job.get("test_command")
-        if tests and tests not in allowed.test_commands:
+        if tests and not allowed.allows_test(tests):
             return Verdict("permission_required", f"The test command {tests!r} is not in this machine's allowlist. "
                                                   f"Add it to test_commands in {self.config.config_dir / 'config.toml'}.")
         try:

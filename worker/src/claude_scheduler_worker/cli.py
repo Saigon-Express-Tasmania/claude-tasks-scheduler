@@ -16,11 +16,11 @@ from . import __version__
 from .api import AccessRevoked, ApiError, LoginRejected, Offline, SupabaseClient
 from .claude_cli import ClaudeCli, ClaudeMissing
 from .config import (DEFAULT_CONFIG_DIR, AllowedProject, Config, ConfigError, Credentials, add_project, load_config, load_credentials,
-                     save_credentials)
+                     save_credentials, set_full_access)
 from .daemon import AlreadyRunning, Daemon
 from .metrics import Metrics, running_as_root
 from .notify import Notifier
-from .paths import PathNotAllowed, resolve_project
+from .paths import allowed_paths, PathNotAllowed, resolve_project
 from .redact import Redactor
 from .store import Store
 
@@ -36,6 +36,8 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("path", type=Path)
     add.add_argument("--trusted", action="store_true", help="allow the trusted profile (--dangerously-skip-permissions) here")
     add.add_argument("--test-command", action="append", default=[], metavar="COMMAND", help="allow this exact test command (repeatable)")
+    full = commands.add_parser("full-access", help="allow every directory, test command and permission profile on this machine")
+    full.add_argument("state", choices=["on", "off"])
     commands.add_parser("projects", help="list the allowlisted directories")
     commands.add_parser("status", help="show whether the worker and its tasks are running (exit code 3 while a task runs)")
     commands.add_parser("check", help="verify credentials, Claude Code, projects and the heartbeat")
@@ -46,7 +48,7 @@ def main(argv: list[str] | None = None) -> int:
         print("The worker must not run as root. Use a normal (ideally dedicated) user account.", file=sys.stderr)
         return 1
     try:
-        return {"run": _run, "configure": _configure, "add-project": _add_project, "projects": _projects, "status": _status, "check": _check,
+        return {"run": _run, "configure": _configure, "add-project": _add_project, "full-access": _full_access, "projects": _projects, "status": _status, "check": _check,
                 "test-notification": _test_notification}[options.command](options)
     except (ConfigError, AlreadyRunning) as error:
         print(f"Error: {error}", file=sys.stderr)
@@ -110,8 +112,21 @@ def _add_project(options) -> int:
     return 0
 
 
+def _full_access(options) -> int:
+    enabled = options.state == "on"
+    set_full_access(options.config_dir, enabled)
+    print("Full access is on. Tasks may use every directory that this user can write to." if enabled
+          else "Full access is off. Only the listed directories are allowed.")
+    print("Restart the worker to apply it: systemctl --user restart claude-scheduler")
+    return 0
+
+
 def _projects(options) -> int:
-    for project in load_config(options.config_dir).projects:
+    config = load_config(options.config_dir)
+    if config.full_access:
+        print("Full access is on: every directory, test command and permission profile is allowed.")
+        return 0
+    for project in config.projects:
         print(f"{project.path}\n  trusted profile: {'allowed' if project.allow_trusted else 'not allowed'}"
               f"\n  test commands:   {', '.join(project.test_commands) or 'none'}")
     return 0
@@ -164,16 +179,17 @@ async def _run_checks(config: Config, credentials: Credentials) -> int:
         # Without active_attempt_ids, so a check never touches running tasks.
         info = Metrics().read(config.state_dir.parent if config.state_dir.parent.exists() else Path.home())
         reply = await client.rpc("report_worker_heartbeat", p_info=info | {
-            "worker_version": __version__, "claude_version": claude.version or None, "allowed_paths": [str(p.path) for p in config.projects]})
+            "worker_version": __version__, "claude_version": claude.version or None, "allowed_paths": allowed_paths(config)})
         report(True, f"Heartbeat accepted. Machine \"{reply['name']}\" is {reply['status']}")
-        report(bool(config.projects), f"{len(config.projects)} allowlisted project directories")
+        report(config.full_access or bool(config.projects), "Full access: every directory is allowed" if config.full_access
+               else f"{len(config.projects)} allowlisted project directories")
         for project in await client.select("projects", select="name,local_path,test_command,default_permission_profile", status="eq.active"):
             try:
                 _, entry = resolve_project(config, project["local_path"])
                 missing = []
                 if project["default_permission_profile"] == "trusted" and not entry.allow_trusted:
                     missing.append("allow_trusted is off")
-                if project["test_command"] and project["test_command"] not in entry.test_commands:
+                if project["test_command"] and not entry.allows_test(project["test_command"]):
                     missing.append(f"test command {project['test_command']!r} is not allowlisted")
                 report(not missing, f"Project \"{project['name']}\": {'; '.join(missing) or project['local_path']}")
             except PathNotAllowed as error:

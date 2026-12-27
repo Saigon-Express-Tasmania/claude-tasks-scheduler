@@ -19,7 +19,7 @@ Schedules prompts and supervises Claude Code on the owner's computers. Static Re
 - Applied migrations are not edited. Add a new file with a later timestamp.
 - Subprocesses get argument lists, never shell strings. Prompts go through standard input.
 - The worker never pushes, resets, cleans or discards, and it refuses to run as root.
-- What the cloud asks for (directory, test command, trusted profile) must also be allowed in the local `config.toml`.
+- What the cloud asks for (directory, test command, trusted profile) must also be allowed in the local `config.toml`, by an entry or by `full_access`, which only the machine's owner turns on.
 - The dashboard says what is known, for example "Not delivered yet". It never presents a request as done.
 - Redact before uploading or notifying. Tests must not reach the internet.
 

@@ -3,6 +3,7 @@
 
 [worker]
 # claude_command = "/home/me/.local/bin/claude"   # default: "claude" from PATH
+# full_access = false   # true: every directory, test command and permission profile
 
 [polling]
 # idle_seconds = 30        # nothing to do

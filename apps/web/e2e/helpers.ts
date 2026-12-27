@@ -64,7 +64,7 @@ export class Machine {
   }
   private cli(...args: string[]) { return execFileSync(python, [...workerArgs(this.dir), ...args], { encoding: 'utf8', env: workerEnv }) }
 
-  async start() {
+  async start({ fullAccess = false } = {}) {
     if (!this.port) {
       await this.connect()
       const config = path.join(this.dir, 'config')
@@ -74,6 +74,7 @@ export class Machine {
       writeFileSync(path.join(config, 'credentials.env'), `SUPABASE_URL=http://127.0.0.1:${this.port}\nSUPABASE_PUBLISHABLE_KEY=${KEY}\nWORKER_EMAIL=${this.account.email}\nWORKER_PASSWORD=${this.account.password}\n`)
       chmodSync(path.join(config, 'credentials.env'), 0o600)
       this.cli('add-project', this.game, '--test-command', 'true')
+      if (fullAccess) this.cli('full-access', 'on')
     }
     this.process = spawn(python, [...workerArgs(this.dir), 'run'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...workerEnv, FAKE_CLAUDE_RECORD: this.record } })
     for (const stream of [this.process.stdout!, this.process.stderr!]) stream.on('data', (data) => { this.output += data })
