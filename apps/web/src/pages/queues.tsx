@@ -1,8 +1,10 @@
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { QUEUE_ACTIONS } from '@/components/bulk-actions'
 import { Empty, Loaded, Page } from '@/components/common'
 import { QueueCard } from '@/components/queue-card'
+import { SelectBox, SelectionBar, useSelection } from '@/components/selection'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, SwitchField, Textarea } from '@/components/ui/form'
 import { Dialog } from '@/components/ui/overlay'
@@ -82,12 +84,13 @@ export default function Queues() {
   const [tab, setTab] = useState<'open' | 'archived'>('open')
   const [creating, setCreating] = useState(false)
   const query = useQueues(tab === 'archived')
+  const selection = useSelection(query.data)
   const hasProject = Boolean(useProjects().data?.length)
   return (
     <Page title="Queues" actions={<Button disabled={!hasProject} onClick={() => setCreating(true)}><Plus />New queue</Button>}>
       <Tabs label="Queues" value={tab} onChange={setTab} items={[{ value: 'open', label: 'Open' }, { value: 'archived', label: 'Archived' }]} />
       <Loaded query={query}>
-        {(queues) => queues.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{queues.map((q) => <QueueCard key={q.id} queue={q} />)}</div>
+        {(queues) => queues.length ? <><SelectionBar selection={selection} actions={QUEUE_ACTIONS} /><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{queues.map((q) => <QueueCard key={q.id} queue={q} leading={<SelectBox className="pt-1" selection={selection} item={q} />} />)}</div></>
           : tab === 'archived' ? <Empty title="No archived queues" />
             : <Empty title="No queues yet" action={hasProject ? <Button onClick={() => setCreating(true)}>New queue</Button> : <Button asChild><Link to="/projects/new">Create a project first</Link></Button>}>A queue runs the prompts of one project one after another, now or at a time you choose. Queues of different projects run side by side.</Empty>}
       </Loaded>

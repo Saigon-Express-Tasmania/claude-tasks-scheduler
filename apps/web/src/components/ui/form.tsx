@@ -11,6 +11,13 @@ export const Textarea = ({ className, ...props }: ComponentProps<'textarea'>) =>
 export const Select = ({ className, ...props }: ComponentProps<'select'>) =>
   <select className={cn(control, 'h-10 pr-8 md:h-9', className)} {...props} />
 
+/** The label around it is large enough for a thumb. */
+export const Checkbox = ({ className, children, ...props }: Omit<ComponentProps<'input'>, 'type'>) => (
+  <label className={cn('inline-flex min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center gap-2', className)}>
+    <input type="checkbox" className="size-4 cursor-pointer accent-primary" {...props} />{children}
+  </label>
+)
+
 export function Field({ label, hint, className, children }:
   { label: string; hint?: ReactNode; className?: string; children: ReactElement<{ id?: string; 'aria-describedby'?: string }> }) {
   const id = useId()

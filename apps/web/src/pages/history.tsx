@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Card, Empty, Loaded, Page, Pager } from '@/components/common'
-import { TaskRow } from '@/components/task-row'
+import { useSelection } from '@/components/selection'
+import { TaskResults } from '@/components/task-results'
 import { Tabs } from '@/components/ui/tabs'
 import { formatDateTime } from '@/lib/format'
 import { useAuditLog, useTasks, useTimezone } from '@/lib/query'
@@ -21,7 +22,8 @@ export default function History() {
 function Runs() {
   const [page, setPage] = useState(0)
   const query = useTasks({ statuses: ['completed', 'failed', 'cancelled', 'skipped', 'blocked', 'interrupted'], order: 'finished_at', page })
-  return <Loaded query={query}>{({ rows, more }) => rows.length ? <><Card><ul>{rows.map((t) => <TaskRow key={t.id} task={t} />)}</ul></Card><Pager page={page} more={more} onChange={setPage} /></> : <Empty title="Nothing has finished yet" />}</Loaded>
+  const selection = useSelection(query.data?.rows, { paged: true })
+  return <TaskResults query={query} selection={selection} page={page} onPage={setPage} empty={<Empty title="Nothing has finished yet" />} />
 }
 
 function Activity() {

@@ -60,7 +60,7 @@ async function unwrap<T>(request: PromiseLike<Result>): Promise<T> {
 export const rpc = <T>(name: string, args: Record<string, unknown> = {}) => unwrap<T>(supabase.rpc(name, args))
 
 /** Without a Postgres or PostgREST code the request never got an answer. */
-const unanswered = (error: unknown) => !(error instanceof RequestError) || !error.code
+export const unanswered = (error: unknown) => !(error instanceof RequestError) || !error.code
 
 function usePolling(kind: keyof PollingSettings) {
   const settings = useSettings().data?.polling
@@ -133,19 +133,33 @@ export const PAGE_SIZE = 30
 /** PostgREST reserves these characters inside or=(...) filters. */
 const searchPattern = (text: string) => `"*${text.replace(/[\\"*%]/g, ' ').trim()}*"`
 
+function selectTasks(columns: string, filter: Omit<TaskFilter, 'page' | 'order'>) {
+  let request = supabase.from('tasks').select(columns)
+  if (filter.statuses?.length) request = request.in('status', filter.statuses)
+  if (filter.project) request = request.eq('project_id', filter.project)
+  if (filter.search?.trim()) {
+    const pattern = searchPattern(filter.search)
+    request = request.or(`title.ilike.${pattern},prompt.ilike.${pattern},category.ilike.${pattern}`)
+  }
+  return request
+}
+
+/** Every match, not just one page. The server may return fewer rows at once than asked for. */
+export async function findTaskIds(filter: Omit<TaskFilter, 'page' | 'order'>) {
+  const ids: string[] = []
+  for (;;) {
+    const rows = await unwrap<{ id: string }[]>(selectTasks('id', filter).order('id').range(ids.length, ids.length + 999))
+    if (!rows.length) return ids
+    ids.push(...rows.map((row) => row.id))
+  }
+}
+
 export const useTasks = (filter: TaskFilter) => useQuery({
   queryKey: ['tasks', filter], refetchInterval: usePolling('lists'), placeholderData: keepPreviousData,
   queryFn: async () => {
     const order = filter.order ?? 'created_at'
-    let request = supabase.from('tasks').select(SUMMARY_COLUMNS)
-    if (filter.statuses?.length) request = request.in('status', filter.statuses)
-    if (filter.project) request = request.eq('project_id', filter.project)
-    if (filter.search?.trim()) {
-      const pattern = searchPattern(filter.search)
-      request = request.or(`title.ilike.${pattern},prompt.ilike.${pattern},category.ilike.${pattern}`)
-    }
     // One extra row tells whether there is a next page, without counting.
-    const rows = await unwrap<TaskSummary[]>(request.order(order, { ascending: false, nullsFirst: false })
+    const rows = await unwrap<TaskSummary[]>(selectTasks(SUMMARY_COLUMNS, filter).order(order, { ascending: false, nullsFirst: false })
       .range(filter.page * PAGE_SIZE, (filter.page + 1) * PAGE_SIZE))
     return { rows: rows.slice(0, PAGE_SIZE), more: rows.length > PAGE_SIZE }
   },
@@ -189,7 +203,11 @@ export const useDependencies = (taskId: string | undefined) => useQuery({
     if (!links.length) return []
     const tasks = await unwrap<Pick<TaskSummary, 'id' | 'title' | 'status'>[]>(
       supabase.from('tasks').select('id,title,status').in('id', links.map((l) => l.depends_on_task_id)))
-    return links.map((link) => ({ linkId: link.id, ...tasks.find((t) => t.id === link.depends_on_task_id)! }))
+    // An archived task is not returned, but its link can still be removed.
+    return links.map((link) => {
+      const task = tasks.find((t) => t.id === link.depends_on_task_id)
+      return { linkId: link.id, id: link.depends_on_task_id, title: task?.title ?? 'Archived task', status: task?.status }
+    })
   },
 })
 
@@ -253,7 +271,11 @@ export const updateRow = async (table: string, id: string, values: object, idCol
   if (!rows.length) throw new RequestError('This record no longer exists.', 'missing')
 }
 export const deleteRow = async (table: string, id: string) => {
-  const rows = await unwrap<object[]>(supabase.from(table).delete().eq('id', id).select('id'))
+  const rows = await unwrap<object[]>(supabase.from(table).delete().eq('id', id).select('id')).catch((error) => {
+    // Foreign key: archived tasks are kept, and the page cannot see them.
+    if (error instanceof RequestError && error.code === '23503') throw new RequestError('This cannot be deleted, because tasks still use it. They may be archived.', error.code)
+    throw error
+  })
   if (!rows.length) throw new RequestError('This record cannot be deleted.', 'missing')
 }
 export { unwrap }

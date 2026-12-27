@@ -11,6 +11,7 @@ import { Button } from './ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/overlay'
 
 export const WAITING: TaskStatus[] = ['scheduled', 'queued', 'retry_wait']
+export const FINISHED: TaskStatus[] = ['completed', 'cancelled', 'skipped']
 const STUCK: TaskStatus[] = ['failed', 'blocked', 'interrupted']
 const REOPENABLE: TaskStatus[] = ['cancelled', 'skipped']
 

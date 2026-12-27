@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
-import { type Page, devices } from '@playwright/test'
+import { type Locator, type Page, devices } from '@playwright/test'
 import { type Account, type Machine, addTask, expect, login, setUpProject, sql, test } from './helpers'
 
 const prompt = (page: Page) => page.getByRole('textbox', { name: 'Prompt' })
@@ -347,4 +347,197 @@ test('a stopped worker is shown as offline without waiting', async ({ page, owne
   await page.reload()
   await expect(page.getByText('Offline', { exact: true })).toBeVisible()
   await expect(page.getByText('The worker is not running')).toBeVisible()
+})
+
+test('finished tasks can be archived, selected ones or all of them', async ({ page, owner, machine }) => {
+  const { project } = await setUpProject(owner, machine)
+  const done = { status: 'completed', finished_at: new Date().toISOString() }
+  for (const title of ['Menu', 'Sound', 'Score']) await addTask(owner, project, title, 'Done', done)
+  await sql(`insert into public.tasks (owner_id, project_id, title, status, finished_at, created_at) select $1, $2, 'Old ' || n, 'completed', now() - interval '1 day', now() - interval '1 day' from generate_series(1, 40) n`, owner.id, project)
+  await addTask(owner, project, 'Next level', 'Not started')
+  const archived = async () => Number((await sql('select count(*) as n from public.tasks where owner_id = $1 and archived_at is not null', owner.id))[0].n)
+  const row = (title: string) => page.getByRole('main').getByRole('link', { name: title })
+
+  await login(page, owner, '/tasks')
+  await page.getByLabel('Select Next level').check() // not finished, so it is left out
+  await page.getByLabel('Select Menu').check()
+  await page.getByLabel('Select Sound').check()
+  await page.getByRole('button', { name: 'Archive (2)' }).click()
+  await expect(page.getByRole('dialog').getByText('Archive 2 tasks?')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Go back' }).click()
+  expect(await archived()).toBe(0)
+  await page.getByRole('button', { name: 'Archive (2)' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click()
+  await expect(page.getByText('Archived 2 tasks')).toBeVisible()
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(row('Menu')).toHaveCount(0)
+  await expect(row('Score')).toBeVisible()
+  expect(await archived()).toBe(2)
+
+  // "All" means every match, also those on other pages, and only the matches.
+  await page.getByLabel('Search tasks').fill('Old')
+  await expect(row('Score')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Archive all finished' }).click()
+  await expect(page.getByRole('dialog').getByText('Archive all matching finished tasks (40)?')).toBeVisible()
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click()
+  await expect(page.getByText('No matching tasks')).toBeVisible()
+  expect(await archived()).toBe(42)
+  await page.getByLabel('Search tasks').fill('')
+  await expect(row('Score')).toBeVisible()
+  await expect(row('Next level')).toBeVisible()
+
+  await page.goto('/history')
+  await expect(row('Score')).toBeVisible()
+  await expect(row('Menu')).toHaveCount(0)
+})
+
+test('several items can be changed at once on every page', async ({ page, owner, machine }) => {
+  const { rpc, project, worker } = await setUpProject(owner, machine)
+  const [{ id: other }] = await sql(`insert into public.projects (owner_id, worker_id, name, local_path) values ($1, $2, 'Mars Rover', '/srv/rover') returning id`, owner.id, worker)
+  const queue = async (project: string, name: string) => (await sql('insert into public.queues (owner_id, project_id, name) values ($1, $2, $3) returning id', owner.id, project, name))[0].id as string
+  const statuses = async (...ids: string[]) => {
+    const rows = await sql('select id, status from public.tasks where id = any($1)', ids)
+    return ids.map((id) => rows.find((r) => r.id === id)?.status)
+  }
+  const main = page.getByRole('main')
+  const section = (title: string) => page.locator('section', { has: page.getByRole('heading', { name: title }) })
+  const choose = async (label: string, within: Locator = main) => {
+    await within.getByRole('button', { name: 'Actions', exact: true }).click()
+    await page.getByRole('menuitem', { name: label }).click()
+  }
+  const confirm = (label: string) => page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click()
+  await login(page, owner, '/tasks')
+
+  await test.step('tasks: what the server refuses is named and stays selected', async () => {
+    const [a, empty, b] = [await addTask(owner, project, 'Jump', 'Do it'), await addTask(owner, project, 'Without text', ''), await addTask(owner, project, 'Duck', 'Do it')]
+    await expect(main.getByRole('link', { name: 'Duck' })).toBeVisible()
+    await page.getByLabel('Select all').check()
+    await expect(main.getByText('3 selected')).toBeVisible()
+    await choose('Queue 3 tasks')
+    await expect(page.getByText('Queued 2 tasks.')).toBeVisible()
+    await expect(page.getByText('“Without text”: The prompt of "Without text" is empty')).toBeVisible()
+    await expect(main.getByText('1 selected')).toBeVisible()
+    await expect(page.getByLabel('Select Without text')).toBeChecked()
+    expect(await statuses(a, empty, b)).toEqual(['queued', 'draft', 'queued'])
+    await choose('Delete drafts 1 task')
+    await confirm('Delete drafts')
+    await expect.poll(() => statuses(empty)).toEqual([undefined])
+
+    // The connection breaks at the second of two tasks.
+    let requests = 0
+    await page.route('**/rpc/unqueue_task', (route) => ++requests === 1 ? route.continue() : route.abort())
+    await page.getByLabel('Select all').check()
+    await choose('Back to draft 2 tasks')
+    await expect(page.getByText('Moved 1 task back to drafts')).toBeVisible()
+    await expect(page.getByText(/^No answer from the server for “(Jump|Duck)”, so it may or may not/)).toBeVisible()
+    await expect(main.getByText('1 selected')).toBeVisible()
+    expect((await statuses(a, b)).sort()).toEqual(['draft', 'queued'])
+    await page.unroute('**/rpc/unqueue_task')
+    if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/bulk-tasks.png` })
+  })
+
+  const levels = await queue(project, 'Levels')
+  const driving = await queue(other, 'Driving')
+  const steps: string[] = []
+  for (const title of ['First', 'Second', 'Third']) steps.push(await addTask(owner, project, title, title, { queue_id: levels }))
+  const wheels = await addTask(owner, other, 'Wheels', 'Tune them', { queue_id: driving })
+
+  await test.step('queues', async () => {
+    await page.goto('/queues')
+    await page.getByLabel('Select all').check()
+    await choose('Start 2 queues')
+    await expect.poll(() => statuses(...steps, wheels)).toEqual(['queued', 'queued', 'queued', 'queued'])
+    await expect(main.getByText('Select all')).toBeVisible()
+    await page.getByLabel('Select all').check()
+    if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/bulk-queues.png` })
+    await choose('Pause 2 queues')
+    await expect(main.getByText('Paused by you')).toHaveCount(2)
+  })
+
+  await test.step('inside a queue: the failed task is skipped last, so that nothing starts in between', async () => {
+    await sql(`update public.queues set status = 'stopped', pause_reason = 'task_failed' where id = $1`, levels)
+    await sql(`update public.tasks set status = 'running' where id = $1`, steps[0])
+    await sql(`update public.tasks set status = 'failed', failure_reason = 'Broken' where id = $1`, steps[0])
+    await page.goto(`/queues/${levels}`)
+    await page.getByLabel('Select First').check()
+    await page.getByLabel('Select Second').check()
+    await page.getByLabel('Select Third').check()
+    if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/bulk-queue.png` })
+    await choose('Skip 3 tasks')
+    await confirm('Skip')
+    await expect.poll(() => statuses(...steps)).toEqual(['skipped', 'skipped', 'skipped'])
+    const log = await sql(`select details ->> 'title' as title from public.audit_logs where owner_id = $1 and action = 'task_skipped' order by created_at`, owner.id)
+    expect(log.map((entry) => entry.title)).toEqual(['Second', 'Third', 'First'])
+  })
+
+  await test.step('history', async () => {
+    await page.goto('/history')
+    await page.getByLabel('Select First').check()
+    await page.getByLabel('Select Second').check()
+    await page.getByRole('button', { name: 'Archive (2)' }).click()
+    await confirm('Archive')
+    await expect(main.getByRole('link', { name: 'Second' })).toHaveCount(0)
+    await expect(main.getByRole('link', { name: 'Third' })).toBeVisible()
+  })
+
+  await test.step('overview', async () => {
+    await sql(`update public.tasks set status = 'running' where id = $1`, wheels)
+    await sql(`update public.tasks set status = 'failed', failure_reason = 'Broken' where id = $1`, wheels)
+    await page.goto('/')
+    await section('Needs attention').getByLabel('Select all').check()
+    if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/bulk-overview.png`, fullPage: true })
+    await choose('Retry 1 task', section('Needs attention'))
+    await expect.poll(() => statuses(wheels)).toEqual(['queued'])
+  })
+
+  await test.step('schedule, with tasks, queues and templates together', async () => {
+    await rpc('queue_task', { p_task_id: wheels, p_scheduled_at: new Date(Date.now() + 5 * 3600_000).toISOString() })
+    await sql(`update public.queues set status = 'active', pause_reason = null, scheduled_at = now() + interval '3 hours' where id = $1`, driving)
+    await sql(`insert into public.prompt_templates (owner_id, name, prompt, project_id, recurrence_enabled, recurrence_kind, recurrence_interval_hours) values ($1, 'Hourly check', 'Check', $2, true, 'interval', 1)`, owner.id, project)
+    await page.goto('/schedule')
+    await page.getByLabel('Select all').check()
+    await expect(main.getByText('3 selected')).toBeVisible()
+    if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/bulk-schedule.png` })
+    await choose('Turn schedule off 1 template')
+    await expect(main.getByRole('link', { name: /Hourly check/ })).toHaveCount(0)
+    await choose('Schedule 1 task')
+    await page.getByRole('button', { name: 'Tomorrow 09:00' }).click()
+    await confirm('Schedule')
+    await expect(main.getByRole('link', { name: /09:00.*Wheels/ })).toBeVisible()
+    await choose('Pause 1 queue')
+    await expect(main.getByRole('link', { name: /Driving/ })).toHaveCount(0)
+  })
+
+  await test.step('templates', async () => {
+    await page.goto('/templates')
+    await page.getByLabel('Select all').check()
+    await choose('Turn schedule on 1 template')
+    await expect(main.getByText(/Every hour, next/)).toBeVisible()
+    await page.getByLabel('Select Hourly check').check()
+    await page.getByLabel('Search templates').fill('nothing like it') // hidden items are not selected
+    await expect(main.getByText('No matching templates')).toBeVisible()
+    await expect(main.getByText('1 selected')).toHaveCount(0)
+    await page.getByLabel('Search templates').fill('')
+    await choose('Delete 1 template')
+    await confirm('Delete')
+    await expect(main.getByText('No templates yet')).toBeVisible()
+  })
+
+  await test.step('projects', async () => {
+    await page.goto('/projects')
+    await page.getByLabel('Select all').check()
+    await choose('Delete 2 projects')
+    await confirm('Delete')
+    await expect(page.getByText(/tasks still use it/).first()).toBeVisible()
+    await choose('Archive 2 projects')
+    await confirm('Archive')
+    await expect(main.getByText('(archived)')).toHaveCount(2)
+  })
+
+  await test.step('machines', async () => {
+    await page.goto('/machines')
+    await page.getByLabel('Select Studio PC').check()
+    await choose('Pause 1 machine')
+    await expect.poll(async () => (await sql('select status from public.workers where id = $1', worker))[0].status).toBe('paused')
+  })
 })

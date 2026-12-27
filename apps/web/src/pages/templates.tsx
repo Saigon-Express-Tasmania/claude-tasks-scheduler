@@ -1,9 +1,11 @@
 import { Plus, Repeat, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { TEMPLATE_ACTIONS } from '@/components/bulk-actions'
 import { Card, Empty, Loaded, Loading, Page, Section } from '@/components/common'
 import { useConfirm } from '@/components/confirm'
 import { PromptEditor } from '@/components/prompt-editor'
+import { SelectBox, SelectionBar, useSelection } from '@/components/selection'
 import { EFFORTS, ModelField, ModelList, PROFILES } from '@/components/settings-fields'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, SwitchField } from '@/components/ui/form'
@@ -24,18 +26,21 @@ export default function Templates() {
   const [search, setSearch] = useState('')
   const zone = useTimezone()
   const needle = search.trim().toLowerCase()
+  const query = useTemplates()
+  const shown = query.data?.filter((t) => [t.name, t.category, t.prompt, ...t.tags].some((s) => s.toLowerCase().includes(needle))) ?? []
+  const selection = useSelection(shown)
   return (
     <Page title="Templates" actions={<Button asChild><Link to="/templates/new"><Plus />New template</Link></Button>}>
-      <Loaded query={useTemplates()}>
-        {(templates) => {
-          const shown = templates.filter((t) => [t.name, t.category, t.prompt, ...t.tags].some((s) => s.toLowerCase().includes(needle)))
-          return templates.length ? <>
+      <Loaded query={query}>
+        {(templates) => templates.length ? <>
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input type="search" className="bg-card pl-9" aria-label="Search templates" placeholder="Search templates" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
+            <SelectionBar selection={selection} actions={TEMPLATE_ACTIONS} />
             {shown.length ? <Card><ul>{shown.map((t) => (
               <li key={t.id} className="flex items-center gap-3 border-b px-4 py-2.5 last:border-b-0">
+                <SelectBox className="-mr-2 -ml-2.5" selection={selection} item={t} />
                 <Link to={`/templates/${t.id}`} className="grid min-w-0 flex-1 gap-0.5">
                   <span className="truncate font-medium">{t.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{t.recurrence_enabled ? <><Repeat className="mr-1 inline size-3" />{describeRecurrence(t)}, next {formatDateTime(t.next_run_at, zone)}</> : t.description || t.category || t.prompt.slice(0, 120)}</span>
@@ -43,8 +48,7 @@ export default function Templates() {
                 <Button variant="outline" size="sm" asChild><Link to={`/tasks/new?template=${t.id}`}>Use</Link></Button>
               </li>
             ))}</ul></Card> : <Empty title="No matching templates" />}
-          </> : <Empty title="No templates yet" action={<Button asChild><Link to="/templates/new">New template</Link></Button>}>Keep prompts you use often, or let one run on a schedule such as every night.</Empty>
-        }}
+          </> : <Empty title="No templates yet" action={<Button asChild><Link to="/templates/new">New template</Link></Button>}>Keep prompts you use often, or let one run on a schedule such as every night.</Empty>}
       </Loaded>
     </Page>
   )

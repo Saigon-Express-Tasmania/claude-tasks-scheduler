@@ -84,7 +84,24 @@ Retries continue the task's own session. **Retry in a new session** starts over.
 
 An exit without errors is not enough for **Completed**. Claude must end with an explicit report that the task is done.
 
+**Archive finished tasks:** in **Tasks**, tick completed, cancelled or skipped tasks and choose **Archive**, or choose **Archive all finished** while nothing is ticked. With a search or a project chosen, "all" means all matches, on every page. Archived tasks disappear from every list, count and history. A failed, blocked or interrupted task has to be skipped first. A cancelled task stays in the list while an unfinished task depends on it.
+
+The records stay in the database, but the dashboard cannot bring them back. To restore them, run this in the Supabase SQL Editor with your own times:
+
+```sql
+update public.tasks set archived_at = null where archived_at > '2026-01-31 18:00+00';
+```
+
 **Usage limits:** the task waits until the time that Claude Code names, or for the times set in **Settings**. It then continues the same session.
+
+## Several items at once
+
+Tick items in any list, or use **Select all**, and choose what to do under **Actions**. This works for tasks, queues, projects, templates and machines, and on **Overview**, **Schedule** and **History**.
+
+- The menu shows how many of the selected items each action fits. The others are left as they are.
+- **Select all** ticks the page on screen. In **Tasks** and **History** the selection is kept when you go to another page.
+- Items are changed one after another. If the server refuses one, the rest still go through, and the refused one stays ticked. If the connection breaks, nothing more is sent, and a message says which item is uncertain.
+- Revoking a machine's access is only possible on its own page.
 
 ## Schedules and time
 

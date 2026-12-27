@@ -1,9 +1,11 @@
 import { Ban, Pause, Play, Plus, ShieldOff } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { MACHINE_ACTIONS, TASK_ACTIONS } from '@/components/bulk-actions'
 import { Card, Empty, Facts, Loaded, Notice, Page, Section } from '@/components/common'
 import { useConfirm } from '@/components/confirm'
-import { RunningTasks } from '@/components/running-tasks'
+import { RunningTasks, withStatus } from '@/components/running-tasks'
+import { SelectBox, SelectionBar, useSelection } from '@/components/selection'
 import { WorkerBadge } from '@/components/status'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/form'
@@ -45,23 +47,29 @@ export default function Machines() {
   const [adding, setAdding] = useState(false)
   const now = useNow(5000)
   const overview = useOverview().data
+  const query = useWorkers()
+  const selection = useSelection(query.data)
   return (
     <Page title="Machines" actions={<Button onClick={() => setAdding(true)}><Plus />Register machine</Button>}>
-      <Loaded query={useWorkers()}>
-        {(workers) => workers.length ? (
+      <Loaded query={query}>
+        {(workers) => workers.length ? <>
+          <SelectionBar selection={selection} actions={MACHINE_ACTIONS} />
           <div className="grid gap-3 md:grid-cols-2">
             {workers.map((w) => {
               const tasks = overview?.running.filter((t) => t.worker_name === w.name)
               return (
-                <Link key={w.id} to={`/machines/${w.id}`} className="grid gap-3 rounded-lg border bg-card p-4 hover:border-muted-foreground/50">
+                <div key={w.id} className="flex min-w-0 items-start rounded-lg border bg-card hover:border-muted-foreground/50">
+                <SelectBox className="pt-2" selection={selection} item={w} />
+                <Link to={`/machines/${w.id}`} className="grid min-w-0 flex-1 gap-3 py-4 pr-4">
                   <span className="flex items-center justify-between gap-3"><span className="truncate font-medium">{w.name}</span><WorkerBadge worker={w} now={now} /></span>
                   <Facts items={[...metrics(w), ['Running', tasks && `${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`]]} />
                   <span className="truncate text-xs text-muted-foreground">{tasks?.length ? <><span className="text-running">▸</span> {tasks.map((t) => t.title).join(', ')}</> : lastContact(w.last_heartbeat_at, now)}</span>
                 </Link>
+                </div>
               )
             })}
           </div>
-        ) : <Empty title="No machines yet" action={<Button onClick={() => setAdding(true)}>Register machine</Button>}>Your computers run Claude Code themselves. They only make outgoing connections, so no ports need to be opened.</Empty>}
+        </> : <Empty title="No machines yet" action={<Button onClick={() => setAdding(true)}>Register machine</Button>}>Your computers run Claude Code themselves. They only make outgoing connections, so no ports need to be opened.</Empty>}
       </Loaded>
       {adding && <RegisterDialog onClose={() => setAdding(false)} />}
     </Page>
@@ -85,7 +93,9 @@ function Detail({ worker: w }: { worker: Worker }) {
   const now = useNow(5000)
   const confirm = useConfirm()
   const history = useWorkerHistory(w.id)
-  const running = useOverview().data?.running.filter((t) => t.worker_name === w.name)
+  const overview = useOverview().data
+  const running = withStatus(overview?.running.filter((t) => t.worker_name === w.name) ?? [])
+  const selection = useSelection(running)
   const [relinking, setRelinking] = useState(false)
   const [slots, setSlots] = useState(String(w.max_concurrency))
   const online = isOnline(w.last_heartbeat_at, now)
@@ -114,7 +124,7 @@ function Detail({ worker: w }: { worker: Worker }) {
           ...metrics(w),
         ]} />
       </Card>
-      {running && <Section title="Running now"><RunningTasks tasks={running} now={now} /></Section>}
+      {overview && <Section title="Running now" action={<SelectionBar compact selection={selection} actions={TASK_ACTIONS} />}><RunningTasks tasks={running} now={now} selection={selection} /></Section>}
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Recent runs">
           <Loaded query={history}>{({ attempts }) => attempts.length ? <Card><ul>{attempts.map((a) => (

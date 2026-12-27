@@ -276,7 +276,7 @@ function Dependencies({ task }: { task: Task }) {
       </Field>
       {links.data?.map((link) => (
         <div key={link.linkId} className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">{link.title}</span><TaskBadge status={link.status} />
+          <span className="min-w-0 flex-1 truncate">{link.title}</span>{link.status && <TaskBadge status={link.status} />}
           <Button variant="ghost" size="icon" aria-label={`Remove dependency on ${link.title}`} onClick={() => remove.mutate(link.linkId)}><Trash2 /></Button>
         </div>
       ))}

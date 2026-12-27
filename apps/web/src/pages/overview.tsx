@@ -1,8 +1,10 @@
 import { Plus } from 'lucide-react'
 import { Link } from 'react-router'
+import { QUEUE_ACTIONS, TASK_ACTIONS } from '@/components/bulk-actions'
 import { Card, Empty, Loaded, Page, Section } from '@/components/common'
 import { QueueCard } from '@/components/queue-card'
-import { RunningTasks } from '@/components/running-tasks'
+import { RunningTasks, withStatus } from '@/components/running-tasks'
+import { SelectBox, SelectionBar, useSelection } from '@/components/selection'
 import { TaskBadge, WorkerBadge } from '@/components/status'
 import { Button } from '@/components/ui/button'
 import { formatAgo, formatDateTime, humanize, isOnline, lastContact } from '@/lib/format'
@@ -11,7 +13,7 @@ import type { AuditLog, Overview as OverviewData } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
 
 export const describeActivity = (entry: AuditLog) => {
-  const name = String(entry.details.title ?? entry.details.name ?? entry.details.command ?? '')
+  const name = String(entry.details.title ?? entry.details.name ?? entry.details.command ?? entry.details.count ?? '')
   return `${humanize(entry.action)}${name ? `: ${name}` : ''}`
 }
 export const activityLink = (entry: AuditLog) => entry.entity_id === null ? null
@@ -34,6 +36,10 @@ const FirstSteps = () => (
 function Dashboard({ data }: { data: OverviewData }) {
   const zone = useTimezone()
   const now = useNow()
+  const runningTasks = withStatus(data.running)
+  const running = useSelection(runningTasks)
+  const attention = useSelection(data.attention)
+  const queues = useSelection(data.queues)
   const count = (...keys: (keyof typeof data.counts)[]) => keys.reduce((sum, key) => sum + (data.counts[key] ?? 0), 0)
   const online = data.workers.filter((w) => isOnline(w.last_heartbeat_at, now)).length
   const figures: [string, string | number, string, string?][] = [
@@ -53,15 +59,16 @@ function Dashboard({ data }: { data: OverviewData }) {
         ))}
       </Card>
 
-      <Section title="Running now">
-        <RunningTasks tasks={data.running} now={now} />
+      <Section title="Running now" action={<SelectionBar compact selection={running} actions={TASK_ACTIONS} />}>
+        <RunningTasks tasks={runningTasks} now={now} selection={running} />
       </Section>
 
       {data.attention.length > 0 && (
-        <Section title="Needs attention">
+        <Section title="Needs attention" action={<SelectionBar compact selection={attention} actions={TASK_ACTIONS} />}>
           <Card><ul>{data.attention.map((task) => (
-            <li key={task.id} className="border-b last:border-b-0">
-              <Link to={`/tasks/${task.id}`} className="grid gap-0.5 px-4 py-2.5 hover:bg-raised">
+            <li key={task.id} className="flex items-center border-b pl-1.5 last:border-b-0 hover:bg-raised">
+              <SelectBox selection={attention} item={task} />
+              <Link to={`/tasks/${task.id}`} className="grid min-w-0 flex-1 gap-0.5 py-2.5 pr-4 pl-1.5">
                 <span className="flex items-center gap-3"><span className="truncate font-medium">{task.title}</span><TaskBadge status={task.status} className="ml-auto" /></span>
                 <span className="truncate text-xs text-muted-foreground">{task.failure_reason}</span>
               </Link>
@@ -70,7 +77,7 @@ function Dashboard({ data }: { data: OverviewData }) {
         </Section>
       )}
 
-      {data.queues.length > 0 && <Section title="Queues"><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{data.queues.map((q) => <QueueCard key={q.id} queue={q} />)}</div></Section>}
+      {data.queues.length > 0 && <Section title="Queues" action={<SelectionBar compact selection={queues} actions={QUEUE_ACTIONS} />}><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{data.queues.map((q) => <QueueCard key={q.id} queue={q} leading={<SelectBox className="pt-1" selection={queues} item={q} />} />)}</div></Section>}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Section title="Upcoming" action={<Link to="/schedule" className="text-xs text-muted-foreground hover:text-foreground">Schedule</Link>}>

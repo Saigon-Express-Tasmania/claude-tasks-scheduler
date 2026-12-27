@@ -47,6 +47,7 @@ async def test_queues_of_different_projects_run_side_by_side(machine):
              for name, count in steps.items()}
     machine.start()
     await machine.until(lambda: len(machine.daemon.runs) == 3, message="three tasks at once")
+    await machine.until(lambda: len(machine.calls()) == 3, message="Claude to start three times")
     first = {name: tasks[0] for name, (_, tasks) in lanes.items()}
     assert {machine.owner.status(task) for task in first.values()} == {"running"}
     machine.owner.api.rpc("cancel_task", p_task_id=first["ships"])

@@ -4,10 +4,12 @@ import { CSS } from '@dnd-kit/utilities'
 import { Archive, Ban, CalendarClock, Ellipsis, FileUp, GripVertical, Pause, Play, Plus, Settings2, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { TASK_ACTIONS } from '@/components/bulk-actions'
 import { Card, Empty, Facts, Loaded, Notice, Page, Section } from '@/components/common'
 import { useConfirm } from '@/components/confirm'
 import { ImportDialog } from '@/components/import-dialog'
 import { ScheduleDialog } from '@/components/schedule-dialog'
+import { SelectBox, type Selection, SelectionBar, useSelection } from '@/components/selection'
 import { QueueBadge, QueueTrack } from '@/components/status'
 import { WAITING } from '@/components/task-actions'
 import { TaskRow } from '@/components/task-row'
@@ -113,6 +115,7 @@ function NextTask({ queue }: { queue: QueueOverview }) {
 
 function Tasks({ queue, onImport }: { queue: QueueOverview; onImport: () => void }) {
   const query = useQueueTasks(queue.id)
+  const selection = useSelection(query.data)
   const reorder = useAction((ids: string[]) => rpc('reorder_queue', { p_queue_id: queue.id, p_task_ids: ids }))
   // Shows the dropped order at once; the next poll confirms or corrects it.
   const [order, setOrder] = useState<string[] | null>(null)
@@ -139,16 +142,17 @@ function Tasks({ queue, onImport }: { queue: QueueOverview; onImport: () => void
               <Empty title="No tasks yet" action={<div className="flex gap-2"><Button asChild><Link to={add}>Write a prompt</Link></Button><Button variant="outline" onClick={onImport}>Import Markdown</Button></div>}>
                 Add prompts in the order they should run. They stay drafts until you start or schedule the queue.
               </Empty>
-            ) : (
+            ) : <>
+              <SelectionBar selection={selection} actions={TASK_ACTIONS} />
               <Card>
-                {fixed.length > 0 && <ul className={cn(sorted.length > 0 && 'border-b')}>{fixed.map((t) => <TaskRow key={t.id} task={t} showProject={false} leading={<span className="w-6 shrink-0" />} />)}</ul>}
+                {fixed.length > 0 && <ul className={cn(sorted.length > 0 && 'border-b')}>{fixed.map((t) => <TaskRow key={t.id} task={t} showProject={false} leading={<><SelectBox className="-ml-2" selection={selection} item={t} /><span className="-ml-3 w-8 shrink-0" /></>} />)}</ul>}
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
                   <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-                    <ul>{sorted.map((t) => <Sortable key={t.id} task={t} />)}</ul>
+                    <ul>{sorted.map((t) => <Sortable key={t.id} task={t} selection={selection} />)}</ul>
                   </SortableContext>
                 </DndContext>
               </Card>
-            )}
+            </>}
           </Section>
         )
       }}
@@ -156,12 +160,13 @@ function Tasks({ queue, onImport }: { queue: QueueOverview; onImport: () => void
   )
 }
 
-function Sortable({ task }: { task: TaskSummary }) {
+function Sortable({ task, selection }: { task: TaskSummary; selection: Selection<TaskSummary> }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: task.id })
   return (
     <TaskRow ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn('bg-card', isDragging && 'relative z-10 shadow-lg')}
-      task={task} showProject={false} leading={
-        <button ref={setActivatorNodeRef} type="button" aria-label={`Move ${task.title}`} className="-ml-2 grid size-8 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground" {...attributes} {...listeners}><GripVertical className="size-4" /></button>
-      } />
+      task={task} showProject={false} leading={<>
+        <SelectBox className="-ml-2" selection={selection} item={task} />
+        <button ref={setActivatorNodeRef} type="button" aria-label={`Move ${task.title}`} className="-ml-3 grid size-8 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground" {...attributes} {...listeners}><GripVertical className="size-4" /></button>
+      </>} />
   )
 }

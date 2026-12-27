@@ -26,7 +26,7 @@ export default function TaskDetail() {
   return (
     <Loaded query={query}>
       {(task) => task ? <Detail key={task.id} task={task} />
-        : <Page title="Task" back={{ to: '/tasks', label: 'Tasks' }}><Empty title="This task does not exist">It may have been deleted.</Empty></Page>}
+        : <Page title="Task" back={{ to: '/tasks', label: 'Tasks' }}><Empty title="This task does not exist">It may have been archived or deleted.</Empty></Page>}
     </Loaded>
   )
 }

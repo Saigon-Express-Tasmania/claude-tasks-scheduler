@@ -64,7 +64,7 @@ def test_every_table_has_row_level_security(stack):
 def test_authenticated_cannot_run_private_functions(stack):
     allowed = stack.sql("""select p.proname from pg_proc p where p.pronamespace = 'private'::regnamespace
                            and has_function_privilege('authenticated', p.oid, 'execute') order by 1""")
-    assert [r["proname"] for r in allowed] == ["current_worker_id", "is_owner"]
+    assert [r["proname"] for r in allowed] == ["current_worker_id", "is_archived_task", "is_owner"]
 
 
 def test_definer_functions_pin_the_search_path(stack):
@@ -764,3 +764,75 @@ def test_sample_queue_seed(stack):
     owner.project(worker_id)
     stack.sql(seed)
     assert [t["status"] for t in owner.api.get("tasks", select="status")] == ["draft"] * 3
+
+
+# --- Archiving finished tasks ---------------------------------------------------
+
+
+def test_archived_tasks_disappear_everywhere_but_are_kept(stack, setup):
+    owner, worker_id, worker, project = setup
+    queue = owner.queue(project)
+    a, b = owner.tasks(project, queue, 2)
+    owner.api.rpc("start_queue", p_queue_id=queue)
+    complete(worker, claim(worker)["task"])
+    assert owner.api.get("task_attempts", task_id=f"eq.{a}", select="id")
+    assert owner.api.get("audit_logs", entity_id=f"eq.{a}")
+
+    # The unfinished task is left alone, and repeating the request is harmless.
+    assert owner.api.rpc("archive_tasks", p_task_ids=[a, b]) == 1
+    assert owner.api.rpc("archive_tasks", p_task_ids=[a, b]) == 0
+
+    assert [t["id"] for t in owner.api.get("tasks")] == [b]
+    assert owner.api.get("task_attempts", task_id=f"eq.{a}", select="id") == []
+    assert owner.api.get("audit_logs", entity_id=f"eq.{a}") == []
+    counts = owner.row("queue_overview", queue)
+    assert (counts["total"], counts["completed"], counts["pending"]) == (1, 0, 1)
+    overview = owner.api.rpc("dashboard_overview")
+    assert "completed" not in overview["counts"] and overview["completed_24h"] == 0
+    assert a not in str(overview)
+    assert [e["details"] for e in owner.api.get("audit_logs", action="eq.tasks_archived")] == [{"count": 1}]
+
+    kept = stack.sql("select result_summary from public.tasks where id = $1 and archived_at is not null", a)
+    assert kept == [{"result_summary": "done"}]
+    # The queue goes on, and the next task still receives the archived result.
+    job = claim(worker)["task"]
+    assert job["task_id"] == b and "done" in str(job)
+
+
+def test_only_finished_tasks_of_the_owner_can_be_archived(stack, setup):
+    owner, worker_id, worker, project = setup
+    draft, failed, skipped = owner.tasks(project, None, 3)
+    owner.api.rpc("run_task_now", p_task_id=failed)
+    fail(worker, claim(worker)["task"])
+    owner.api.rpc("skip_task", p_task_id=skipped)
+    for other in (Owner(stack).api, worker):
+        try:
+            assert other.rpc("archive_tasks", p_task_ids=[skipped]) == 0
+        except RpcError as error:
+            assert error.code == "42501"
+    with pytest.raises(RpcError):
+        owner.api.patch("tasks", draft, archived_at="2026-01-01T00:00:00Z")
+    assert owner.api.rpc("archive_tasks", p_task_ids=[draft, failed, skipped]) == 1
+    assert {t["id"] for t in owner.api.get("tasks")} == {draft, failed}
+
+
+def test_an_archived_task_cannot_be_reopened(setup):
+    owner, _, _, project = setup
+    task = owner.task(project)
+    owner.api.rpc("skip_task", p_task_id=task)
+    owner.api.rpc("archive_tasks", p_task_ids=[task])
+    for name in ("retry_task", "queue_task", "duplicate_task"):
+        with pytest.raises(RpcError, match="Task not found"):
+            owner.api.rpc(name, p_task_id=task)
+
+
+def test_a_cancelled_task_that_holds_back_another_stays_visible(setup):
+    owner, _, worker, project = setup
+    first, second = owner.tasks(project, None, 2)
+    owner.api.insert("task_dependencies", owner_id=owner.id, task_id=second, depends_on_task_id=first)
+    owner.api.rpc("run_task_now", p_task_id=first)
+    owner.api.rpc("cancel_task", p_task_id=first)
+    owner.api.rpc("run_task_now", p_task_id=second)
+    assert owner.api.rpc("archive_tasks", p_task_ids=[first]) == 0
+    owner.api.rpc("skip_task", p_task_id=second)
+    assert owner.api.rpc("archive_tasks", p_task_ids=[first, second]) == 2
