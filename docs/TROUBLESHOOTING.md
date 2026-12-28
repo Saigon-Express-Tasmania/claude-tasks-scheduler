@@ -10,6 +10,8 @@ claude-scheduler-worker check
 journalctl --user -u claude-scheduler -n 100
 ```
 
+On a Mac, the log is in `~/.local/state/claude-scheduler/worker.log`, and [other commands](WORKER_SETUP.md#macos) replace `systemctl`.
+
 A task that does not start says why at the top of its page.
 
 ## Installation
@@ -29,7 +31,7 @@ A machine counts as offline as soon as its worker is stopped, or three minutes a
 | Check | |
 | --- | --- |
 | Service | `systemctl --user status claude-scheduler` |
-| It stops when you log out | `loginctl enable-linger` |
+| It stops when you log out | `loginctl enable-linger`. On a Mac, the worker only runs while you are logged in. |
 | The computer sleeps | [Keep the computer awake](WORKER_SETUP.md#keep-the-computer-awake) |
 | All machines are offline, and the dashboard cannot load | The free Supabase project may be paused. Restore it in the Supabase dashboard. |
 
@@ -48,6 +50,7 @@ A machine counts as offline as soon as its worker is stopped, or three minutes a
 | Two queues do not run at the same time | Queues of one project take turns. If the projects differ, open the machine and look at **Tasks at once**: with 1, it runs only one task in total. |
 | Tests or servers fail only while another project is running | Both may use the same network port or another shared resource. Give each project its own port, or lower **Tasks at once** on the machine's page. |
 | Works in a terminal, but not here | Tools may be missing from the service's `PATH`. Run `./scripts/install-worker.sh` again from a terminal in which they work. |
+| On a Mac: "Operation not permitted", or a task hangs at its start | Allow Python under **System Settings > Privacy & Security > Files & Folders**, then restart the worker |
 | A tool needs `sudo` | Not possible in the service, on purpose. Install the tool yourself first. |
 
 ## Dashboard

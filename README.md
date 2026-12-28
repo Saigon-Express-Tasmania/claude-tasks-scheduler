@@ -1,6 +1,6 @@
 # Claude Scheduler
 
-Prepare prompts, queue and schedule them, and supervise Claude Code on your own Ubuntu computers from a phone.
+Prepare prompts, queue and schedule them, and supervise Claude Code on your own Ubuntu computers and Macs from a phone.
 
 ```
 Phone or browser ──HTTPS──▶ Netlify (static page)
@@ -23,7 +23,7 @@ Your computers make outgoing connections only. There is no server to run, no ope
 
 ## Set it up
 
-You need a [Supabase](https://supabase.com) account, a [Netlify](https://www.netlify.com) account, and a computer with Ubuntu 24.04 or later on which [Claude Code](https://code.claude.com/docs/en/setup) is installed and logged in.
+You need a [Supabase](https://supabase.com) account, a [Netlify](https://www.netlify.com) account, and a computer with Ubuntu 24.04 or later, or a Mac, on which [Claude Code](https://code.claude.com/docs/en/setup) is installed and logged in.
 
 1. [Create the Supabase project](docs/SUPABASE_SETUP.md): database, owner account, one account per computer
 2. [Deploy the dashboard](docs/NETLIFY_DEPLOYMENT.md) to Netlify
@@ -45,7 +45,7 @@ You need a [Supabase](https://supabase.com) account, a [Netlify](https://www.net
 apps/web/             React dashboard (Vite, Tailwind, PWA)
 worker/               Python worker: asyncio, httpx, SQLite
 supabase/migrations/  tables, access rules and all scheduling logic
-scripts/, systemd/    installation on Ubuntu
+scripts/, systemd/    installation on Ubuntu and macOS
 tests/local-stack/    real PostgreSQL with a small Supabase stand-in, for tests only
 ```
 

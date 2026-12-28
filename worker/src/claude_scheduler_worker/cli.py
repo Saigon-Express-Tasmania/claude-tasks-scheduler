@@ -18,11 +18,13 @@ from .claude_cli import ClaudeCli, ClaudeMissing
 from .config import (DEFAULT_CONFIG_DIR, AllowedProject, Config, ConfigError, Credentials, add_project, load_config, load_credentials,
                      save_credentials, set_full_access)
 from .daemon import AlreadyRunning, Daemon
-from .metrics import Metrics, running_as_root
+from .metrics import MACOS, Metrics, running_as_root
 from .notify import Notifier
 from .paths import allowed_paths, PathNotAllowed, resolve_project
 from .redact import Redactor
 from .store import Store
+
+RESTART = "~/.local/share/claude-scheduler/current/worker-control.sh restart" if MACOS else "systemctl --user restart claude-scheduler"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR, help="default: %(default)s")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("run", help="run the worker in the foreground (used by systemd)")
+    commands.add_parser("run", help="run the worker in the foreground (used by systemd and launchd)")
     commands.add_parser("configure", help="enter or replace the Supabase and Telegram credentials")
     add = commands.add_parser("add-project", help="allow a project directory on this machine")
     add.add_argument("path", type=Path)
@@ -108,7 +110,7 @@ def _add_project(options) -> int:
     except PathNotAllowed as error:
         raise ConfigError(str(error)) from error
     add_project(options.config_dir, path, entry.allow_trusted, list(entry.test_commands))
-    print(f"Registered {path}. Restart the worker to apply it: systemctl --user restart claude-scheduler")
+    print(f"Registered {path}. Restart the worker to apply it: {RESTART}")
     return 0
 
 
@@ -117,7 +119,7 @@ def _full_access(options) -> int:
     set_full_access(options.config_dir, enabled)
     print("Full access is on. Tasks may use every directory that this user can write to." if enabled
           else "Full access is off. Only the listed directories are allowed.")
-    print("Restart the worker to apply it: systemctl --user restart claude-scheduler")
+    print(f"Restart the worker to apply it: {RESTART}")
     return 0
 
 

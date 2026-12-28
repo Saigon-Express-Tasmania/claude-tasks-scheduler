@@ -5,12 +5,15 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import subprocess
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from claude_scheduler_worker import cli
 from claude_scheduler_worker.claude_cli import ClaudeCli, ClaudeMissing, ProfileUnavailable, StreamParser, compose_prompt, judge, reset_time
 from claude_scheduler_worker.config import ConfigError, Credentials, add_project, load_config, load_credentials, save_credentials, set_full_access
+from claude_scheduler_worker.metrics import Metrics, process_start_time
 from claude_scheduler_worker.paths import PathNotAllowed, resolve_project
 from claude_scheduler_worker.redact import MASK, Redactor
 from claude_scheduler_worker.store import Store
@@ -145,6 +148,24 @@ def test_full_access(tmp_path):
     for bad in ("/", str(tmp_path), str(config.config_dir), str(tmp_path / "missing")):
         with pytest.raises(PathNotAllowed):
             resolve_project(config, bad)
+    config.config_dir.mkdir(exist_ok=True)
+    shouted = config.config_dir.with_name(config.config_dir.name.upper())  # the same directory on macOS, none on Linux
+    with pytest.raises(PathNotAllowed):
+        resolve_project(config, str(shouted))
+
+
+def test_metrics_and_process_identity():
+    metrics = Metrics()
+    child = subprocess.Popen(["sleep", "30"])
+    try:
+        started = process_start_time(child.pid)
+        assert started and process_start_time(child.pid) == started
+    finally:
+        child.kill()
+        child.wait()
+    assert process_start_time(child.pid) is None
+    info = metrics.read(Path("/"))
+    assert info["ram_total_mb"] > 0 and 0 < info["ram_percent"] < 100 and info["os"]
 
 
 @pytest.mark.parametrize("text", ["", "# mine\n[worker]\nclaude_command = \"x\"\n", "[worker]\nfull_access = false # no\n",

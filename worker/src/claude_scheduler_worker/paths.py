@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 
 from .config import AllowedProject, Config
+
+log = logging.getLogger(__name__)
 
 
 class PathNotAllowed(Exception):
@@ -15,6 +18,32 @@ class PathNotAllowed(Exception):
 def allowed_paths(config: Config) -> list[str]:
     """What the dashboard shows. "/" stands for full access."""
     return ["/"] if config.full_access else [str(p.path) for p in config.projects]
+
+
+def open_project_folders(config: Config) -> None:
+    """macOS asks the user before a program may open folders such as Documents. Open them when the
+    worker starts, while someone is there to answer, instead of during the first task."""
+    folders = [p.path for p in config.projects]
+    if config.full_access:
+        folders += [Path.home() / name for name in ("Documents", "Desktop", "Downloads")]
+    for folder in folders:
+        try:
+            os.listdir(folder)
+        except PermissionError:
+            log.error("macOS does not let the worker open %s. Allow it in System Settings > Privacy & Security > Files & Folders.", folder)
+        except OSError:
+            pass  # reported when a task needs it
+
+
+def _contains(parent: Path, child: Path) -> bool:
+    """Compares the directories themselves: macOS ignores case, so one directory has many spellings."""
+    for candidate in (child, *child.parents):
+        try:
+            if candidate == parent or candidate.samefile(parent):
+                return True
+        except OSError:
+            continue  # does not exist yet
+    return False
 
 
 def resolve_project(config: Config, requested: str) -> tuple[Path, AllowedProject]:
@@ -33,7 +62,7 @@ def resolve_project(config: Config, requested: str) -> tuple[Path, AllowedProjec
 
     for private in (config.config_dir, config.state_dir):
         private = private.resolve()
-        if private.is_relative_to(path) or path.is_relative_to(private):
+        if _contains(path, private) or _contains(private, path):
             raise PathNotAllowed(f"{path} contains the worker's own credentials or state. Use a more specific directory.")
 
     matches = []

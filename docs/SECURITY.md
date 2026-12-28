@@ -24,15 +24,15 @@ What the cloud can **not** do, even if your Supabase project were taken over: op
 | --- | --- | --- |
 | **Restricted** (default) | Edit files, and run the tools listed under `restricted_tools` in `config.toml` | Most work |
 | **Automatic** | Do what Claude Code's automatic mode classifies as safe | Work that needs more tools |
-| **Trusted** | Everything the Linux user can, without asking (`--dangerously-skip-permissions`) | A dedicated or isolated machine only. It must be enabled per directory with `--trusted`, or with full access. |
+| **Trusted** | Everything your user can, without asking (`--dangerously-skip-permissions`) | A dedicated or isolated machine only. It must be enabled per directory with `--trusted`, or with full access. |
 
 **None of these is a sandbox.** Even Restricted allows `npm run` and similar commands, and those execute whatever the project defines. Code, dependencies and web pages that Claude reads can contain instructions meant to mislead it. For unattended work, use:
 
-- a separate Linux user without `sudo` and without your personal SSH keys, browser profiles and cloud logins
+- a separate user without `sudo` and without your personal SSH keys, browser profiles and cloud logins
 - or a separate machine or virtual machine
 - Git, with work you care about pushed somewhere the task cannot reach
 
-The service runs with `NoNewPrivileges`, so nothing it starts can gain rights through `sudo`. Claude's file tools are denied access to the worker's own configuration and logs, but a shell command in the trusted profile could still read them.
+On Ubuntu, the service runs with `NoNewPrivileges`, so nothing it starts can gain rights through `sudo`. macOS has no such setting: there, `sudo` is only stopped by its password prompt, so do not configure `sudo` without a password on that Mac. Claude's file tools are denied access to the worker's own configuration and logs, but a shell command in the trusted profile could still read them.
 
 A task that needs a permission it does not have is marked **Blocked**. It never waits for an answer that cannot come.
 
@@ -40,7 +40,7 @@ A task that needs a permission it does not have is marked **Blocked**. It never 
 
 `claude-scheduler-worker full-access on` removes the local list of directories, test commands and trusted directories. It is off by default and can only be changed on the computer.
 
-With it on, **anyone who gets into your dashboard or Supabase project can run any command as your Linux user**, by sending a prompt with the trusted profile. That includes reading SSH keys, browser profiles and other projects. Only the directories that contain the worker's own credentials and state, such as your home directory itself, are still refused as a project.
+With it on, **anyone who gets into your dashboard or Supabase project can run any command as your user**, by sending a prompt with the trusted profile. That includes reading SSH keys, browser profiles and other projects. Only the directories that contain the worker's own credentials and state, such as your home directory itself, are still refused as a project.
 
 Each project keeps its permission profile. New projects start with Restricted, so choose Trusted in the project if tasks should never be stopped by a missing permission.
 
