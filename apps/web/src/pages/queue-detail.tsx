@@ -11,13 +11,13 @@ import { ImportDialog } from '@/components/import-dialog'
 import { ScheduleDialog } from '@/components/schedule-dialog'
 import { SelectBox, type Selection, SelectionBar, useSelection } from '@/components/selection'
 import { QueueBadge, QueueTrack } from '@/components/status'
-import { WAITING } from '@/components/task-actions'
-import { TaskRow } from '@/components/task-row'
+import { GroupLabel, TaskList, TaskRow } from '@/components/task-list'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/overlay'
 import { WaitReasons } from '@/components/wait-reasons'
 import { PAUSE_REASONS, formatDateTime } from '@/lib/format'
 import { deleteRow, rpc, useAction, useQueue, useQueueTasks, useTimezone } from '@/lib/query'
+import { FINISHED, URGENT, WAITING, urgentFirst } from '@/lib/task-groups'
 import type { QueueOverview, TaskSummary } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { FAILURE_POLICIES, QueueForm } from './queues'
@@ -126,10 +126,15 @@ function Tasks({ queue, onImport }: { queue: QueueOverview; onImport: () => void
   return (
     <Loaded query={query}>
       {(tasks) => {
-        const fixed = tasks.filter((t) => !MOVABLE.includes(t.status))
-        const waiting = tasks.filter((t) => MOVABLE.includes(t.status))
-        const ids = order ?? waiting.map((t) => t.id)
-        const sorted = ids.map((id) => waiting.find((t) => t.id === id)).filter((t) => t !== undefined)
+        const urgent = urgentFirst(tasks.filter((t) => URGENT.includes(t.status)))
+        const retrying = tasks.filter((t) => t.status === 'retry_wait')
+        const finished = tasks.filter((t) => FINISHED.includes(t.status))
+        const movable = tasks.filter((t) => MOVABLE.includes(t.status))
+        const ids = order ?? movable.map((t) => t.id)
+        const sorted = ids.map((id) => movable.find((t) => t.id === id)).filter((t) => t !== undefined)
+        const fixed = (list: TaskSummary[]) => list.map((t) => (
+          <TaskRow key={t.id} task={t} showPlace={false} leading={<><SelectBox selection={selection} item={t} />{sorted.length > 0 && <span className="w-8 shrink-0" />}</>} />
+        ))
         const onDragEnd = ({ active, over }: DragEndEvent) => {
           if (!over || active.id === over.id) return
           const next = arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))
@@ -144,14 +149,19 @@ function Tasks({ queue, onImport }: { queue: QueueOverview; onImport: () => void
               </Empty>
             ) : <>
               <SelectionBar selection={selection} actions={TASK_ACTIONS} />
-              <Card>
-                {fixed.length > 0 && <ul className={cn(sorted.length > 0 && 'border-b')}>{fixed.map((t) => <TaskRow key={t.id} task={t} showProject={false} leading={<><SelectBox className="-ml-2" selection={selection} item={t} /><span className="-ml-3 w-8 shrink-0" /></>} />)}</ul>}
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+                <TaskList>
+                  {urgent.length > 0 && <GroupLabel>Running and needs attention</GroupLabel>}
+                  {fixed(urgent)}
+                  {retrying.length + sorted.length > 0 && tasks.length > retrying.length + sorted.length && <GroupLabel>Up next, in this order</GroupLabel>}
+                  {fixed(retrying)}
                   <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-                    <ul>{sorted.map((t) => <Sortable key={t.id} task={t} selection={selection} />)}</ul>
+                    {sorted.map((t) => <Sortable key={t.id} task={t} selection={selection} />)}
                   </SortableContext>
-                </DndContext>
-              </Card>
+                  {finished.length > 0 && tasks.length > finished.length && <GroupLabel>Finished</GroupLabel>}
+                  {fixed(finished)}
+                </TaskList>
+              </DndContext>
             </>}
           </Section>
         )
@@ -164,9 +174,9 @@ function Sortable({ task, selection }: { task: TaskSummary; selection: Selection
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: task.id })
   return (
     <TaskRow ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn('bg-card', isDragging && 'relative z-10 shadow-lg')}
-      task={task} showProject={false} leading={<>
-        <SelectBox className="-ml-2" selection={selection} item={task} />
-        <button ref={setActivatorNodeRef} type="button" aria-label={`Move ${task.title}`} className="-ml-3 grid size-8 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground" {...attributes} {...listeners}><GripVertical className="size-4" /></button>
+      task={task} showPlace={false} leading={<>
+        <SelectBox selection={selection} item={task} />
+        <button ref={setActivatorNodeRef} type="button" aria-label={`Move ${task.title}`} className="grid size-8 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground" {...attributes} {...listeners}><GripVertical className="size-4" /></button>
       </>} />
   )
 }

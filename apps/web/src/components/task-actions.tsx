@@ -4,23 +4,21 @@ import { useNavigate } from 'react-router'
 import { deleteRow, queryClient, rpc, unwrap, useAction } from '@/lib/query'
 import { download, fileName, toMarkdown } from '@/lib/markdown-import'
 import { supabase } from '@/lib/supabase'
+import { ATTENTION, WAITING } from '@/lib/task-groups'
 import type { TaskStatus, TaskSummary } from '@/lib/types'
 import { useConfirm } from './confirm'
 import { ScheduleDialog } from './schedule-dialog'
 import { Button } from './ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/overlay'
 
-export const WAITING: TaskStatus[] = ['scheduled', 'queued', 'retry_wait']
-export const FINISHED: TaskStatus[] = ['completed', 'cancelled', 'skipped']
-const STUCK: TaskStatus[] = ['failed', 'blocked', 'interrupted']
 const REOPENABLE: TaskStatus[] = ['cancelled', 'skipped']
 
 /** Mirrors the transitions the database accepts. */
 export const can = {
   run: (s: TaskStatus) => s === 'draft' || WAITING.includes(s),
   schedule: (s: TaskStatus) => ['draft', 'scheduled', 'queued', ...REOPENABLE].includes(s),
-  retry: (s: TaskStatus) => [...STUCK, ...REOPENABLE, 'retry_wait'].includes(s),
-  skip: (s: TaskStatus) => [...STUCK, ...WAITING, 'draft'].includes(s),
+  retry: (s: TaskStatus) => [...ATTENTION, ...REOPENABLE, 'retry_wait'].includes(s),
+  skip: (s: TaskStatus) => [...ATTENTION, ...WAITING, 'draft'].includes(s),
   cancel: (s: TaskStatus) => s === 'running' || WAITING.includes(s),
   edit: (s: TaskStatus) => s !== 'running' && s !== 'completed',
   draft: (s: TaskStatus) => WAITING.includes(s),

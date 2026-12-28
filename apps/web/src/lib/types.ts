@@ -35,7 +35,7 @@ export interface TaskSummary {
   id: string; title: string; status: TaskStatus; project_id: string; queue_id: string | null; position: number; priority: number
   category: string; tags: string[]; scheduled_at: string | null; next_attempt_at: string | null; started_at: string | null
   finished_at: string | null; progress: string | null; failure_class: FailureClass | null; failure_reason: string | null
-  cancel_requested_at: string | null; run_now: boolean; created_at: string
+  cancel_requested_at: string | null; run_now: boolean; created_at: string; attempt_count: number; model: string | null; effort: string | null
 }
 
 export interface TaskSettings {
@@ -45,7 +45,7 @@ export interface TaskSettings {
 }
 
 export interface Task extends TaskSummary, TaskSettings {
-  prompt: string; attempt_count: number; current_attempt_id: string | null; claude_session_id: string | null
+  prompt: string; current_attempt_id: string | null; claude_session_id: string | null
   result_summary: string | null; keep_logs: boolean; updated_at: string
 }
 

@@ -6,11 +6,11 @@ import { Card, Empty, Loaded, Loading, Page, Section } from '@/components/common
 import { useConfirm } from '@/components/confirm'
 import { PromptEditor } from '@/components/prompt-editor'
 import { SelectBox, SelectionBar, useSelection } from '@/components/selection'
-import { EFFORTS, ModelField, ModelList, PROFILES } from '@/components/settings-fields'
+import { EffortSelect, ModelField, PROFILES } from '@/components/settings-fields'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, SwitchField } from '@/components/ui/form'
 import { useUserId } from '@/lib/auth'
-import { formatDateTime, humanize } from '@/lib/format'
+import { formatDateTime, parseTags } from '@/lib/format'
 import { deleteRow, insertRow, updateRow, useAction, useProjects, useQueues, useTemplates, useTimezone } from '@/lib/query'
 import type { Template } from '@/lib/types'
 
@@ -83,7 +83,7 @@ function Form({ template }: { template?: Template }) {
   const [tags, setTags] = useState(form.tags.join(', '))
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch })
   const save = useAction(async () => {
-    const row = { ...form, name: form.name.trim(), tags: tags.split(',').map((t) => t.trim()).filter(Boolean) }
+    const row = { ...form, name: form.name.trim(), tags: parseTags(tags) }
     if (template) await updateRow('prompt_templates', template.id, row)
     else await insertRow('prompt_templates', { ...row, owner_id: owner })
   }, 'Saved')
@@ -95,7 +95,6 @@ function Form({ template }: { template?: Template }) {
       {template && <Button variant="destructive" disabled={remove.isPending} onClick={async () => { if (await confirm({ title: `Delete “${template.name}”?`, action: 'Delete', destructive: true, description: 'Tasks created from it are kept.' })) remove.mutate(undefined, { onSuccess: () => navigate('/templates') }) }}>Delete</Button>}
       <Button disabled={!valid || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: () => navigate('/templates') })}>Save template</Button>
     </>}>
-      <ModelList />
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-4">
           <Field label="Name"><Input value={form.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Nightly dependency check" /></Field>
@@ -129,7 +128,7 @@ function Form({ template }: { template?: Template }) {
               <Field label="Category"><Input value={form.category} maxLength={100} onChange={(e) => set({ category: e.target.value })} /></Field>
               <Field label="Tags" hint="Separate tags with commas."><Input value={tags} onChange={(e) => setTags(e.target.value)} /></Field>
               <ModelField value={form.model} onChange={(model) => set({ model })} fallback="Project default" />
-              <Field label="Reasoning effort"><Select value={form.effort ?? ''} onChange={(e) => set({ effort: e.target.value || null })}><option value="">Project default</option>{EFFORTS.map((e) => <option key={e} value={e}>{humanize(e)}</option>)}</Select></Field>
+              <Field label="Reasoning effort"><EffortSelect value={form.effort} onChange={(effort) => set({ effort })} fallback="Project default" /></Field>
               <Field label="Permissions"><Select value={form.permission_profile ?? ''} onChange={(e) => set({ permission_profile: (e.target.value || null) as Template['permission_profile'] })}><option value="">Project default</option>{Object.entries(PROFILES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}</Select></Field>
             </Card>
           </Section>

@@ -1,5 +1,7 @@
+import type { ComponentProps } from 'react'
 import type { Project, TaskSettings } from '@/lib/types'
 import { humanize } from '@/lib/format'
+import { Combobox } from './ui/combobox'
 import { Field, Input, Select } from './ui/form'
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
@@ -11,14 +13,32 @@ export const PROFILES = {
 
 const number = (text: string) => text === '' ? null : Number(text)
 
-export function ModelField({ value, onChange, fallback }: { value: string | null; onChange: (value: string | null) => void; fallback: string }) {
-  return (
-    <Field label="Model" hint="An alias such as sonnet, opus or haiku, or a full model name.">
-      <Input value={value ?? ''} onChange={(e) => onChange(e.target.value.trim() || null)} placeholder={fallback} list="models" autoCapitalize="none" autoCorrect="off" />
-    </Field>
-  )
-}
-export const ModelList = () => <datalist id="models">{['sonnet', 'opus', 'haiku'].map((m) => <option key={m} value={m} />)}</datalist>
+/** Suggestions only: any other name can be typed. Add new models here, see https://platform.claude.com/docs/en/models/overview. */
+export const MODELS: [name: string, hint: string][] = [
+  ['opus', 'Latest Opus'], ['sonnet', 'Latest Sonnet'], ['haiku', 'Latest Haiku'], ['fable', 'Latest Fable'],
+  ['claude-opus-5-6', 'Opus 5.6'], ['claude-sonnet-5-6', 'Sonnet 5.6'], ['claude-haiku-5-5', 'Haiku 5.5'], ['claude-fable-5-2', 'Fable 5.2'],
+  ['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-fable-5-1', 'Fable 5.1'],
+]
+/** The same as the check in the database. */
+export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,127}$/
+const isModelName = (text: string) => MODEL_NAME.test(text)
+
+type Setting = { value: string | null; onChange: (value: string | null) => void; /** What applies while nothing is chosen. */ fallback: string }
+
+export const ModelSelect = ({ fallback, ...props }: Setting & Omit<ComponentProps<typeof Combobox>, 'options' | 'accepts' | 'note'>) => (
+  <Combobox {...props} placeholder={fallback} accepts={isModelName} note="Or type any other model name."
+    options={[{ value: null, label: fallback }, ...MODELS.map(([value, hint]) => ({ value, label: value, hint }))]} />
+)
+export const EffortSelect = ({ value, onChange, fallback, ...props }: Setting & Omit<ComponentProps<'select'>, 'value' | 'onChange'>) => (
+  <Select {...props} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)}>
+    <option value="">{fallback}</option>
+    {EFFORTS.map((e) => <option key={e} value={e}>{humanize(e)}</option>)}
+  </Select>
+)
+
+export const ModelField = (props: Setting) => (
+  <Field label="Model" hint="A short name such as opus always means the latest version."><ModelSelect live {...props} /></Field>
+)
 
 export function TaskSettingsFields({ value, onChange, project, inQueue }:
   { value: TaskSettings; onChange: (patch: Partial<TaskSettings>) => void; project: Project | undefined; inQueue: boolean }) {
@@ -26,13 +46,9 @@ export function TaskSettingsFields({ value, onChange, project, inQueue }:
   const byProject = (text: string | number | null | undefined) => `Project default${text ? ` (${text})` : ''}`
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-      <ModelList />
       <ModelField value={value.model} onChange={(model) => onChange({ model })} fallback={byProject(project?.default_model ?? 'Claude default')} />
       <Field label="Reasoning effort">
-        <Select value={value.effort ?? ''} onChange={(e) => onChange({ effort: e.target.value || null })}>
-          <option value="">{byProject(project?.default_effort ?? 'Claude default')}</option>
-          {EFFORTS.map((e) => <option key={e} value={e}>{humanize(e)}</option>)}
-        </Select>
+        <EffortSelect value={value.effort} onChange={(effort) => onChange({ effort })} fallback={byProject(project?.default_effort ?? 'Claude default')} />
       </Field>
       <Field label="Permissions" hint={profile && PROFILES[profile].hint} className="sm:col-span-2 lg:col-span-1 xl:col-span-2">
         <Select value={value.permission_profile ?? ''} onChange={(e) => onChange({ permission_profile: (e.target.value || null) as TaskSettings['permission_profile'] })}>

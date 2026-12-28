@@ -1,12 +1,14 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { EFFORTS, MODELS, MODEL_NAME } from '@/components/settings-fields'
 import { can } from '@/components/task-actions'
 import { clearAllDrafts, countDrafts, loadDraft, saveDraft } from '@/lib/drafts'
 import { describeWait, formatDateTime, formatDuration, isOnline, localizeLogLine, utcToZoned, zonedToUtc } from '@/lib/format'
 import { fileName, parseMarkdownFile, parseMarkdownFiles, toMarkdown } from '@/lib/markdown-import'
 import { POLLING_DEFAULTS, pollingInterval } from '@/lib/polling'
-import type { TaskStatus } from '@/lib/types'
+import { ATTENTION, FINISHED, URGENT, WAITING, urgentFirst } from '@/lib/task-groups'
+import { TASK_STATUSES, type TaskStatus } from '@/lib/types'
 
 // The modules under test only build requests; nothing here may reach a network.
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: { onAuthStateChange: () => {} } }, configurationProblem: null }))
@@ -135,5 +137,23 @@ describe('task state', () => {
     expect(isOnline('2026-01-01T11:55:00Z', now)).toBe(false)
     expect(isOnline(null, now)).toBe(false)
     expect(formatDuration(3_725_000)).toBe('1h 2m')
+  })
+})
+
+describe('order and settings of tasks', () => {
+  it('puts running tasks first, then those that need attention, and keeps the order of the rest', () => {
+    const tasks = (['queued', 'failed', 'completed', 'running', 'draft', 'interrupted', 'running'] as TaskStatus[]).map((status, id) => ({ id, status }))
+    expect(urgentFirst(tasks).map((t) => t.id)).toEqual([3, 6, 1, 5, 0, 2, 4])
+  })
+  it('has a place for every status', () => {
+    expect([...URGENT, ...WAITING, ...FINISHED, 'draft'].sort()).toEqual([...TASK_STATUSES].sort())
+    expect(ATTENTION.every((s) => URGENT.includes(s))).toBe(true)
+  })
+  it('accepts and suggests exactly what the database accepts', () => {
+    const schema = readFileSync(path.resolve(import.meta.dirname, '../../../../supabase/migrations/20260101000001_schema.sql'), 'utf8')
+    const table = schema.slice(schema.indexOf('create table public.tasks'))
+    expect(/model ~ '(.+?)'/.exec(table)![1]).toBe(MODEL_NAME.source.replaceAll('\\/', '/'))
+    expect(/effort in \((.+?)\)/.exec(table)![1]).toBe(EFFORTS.map((e) => `'${e}'`).join(', '))
+    expect(MODELS.filter(([name]) => !MODEL_NAME.test(name))).toEqual([])
   })
 })

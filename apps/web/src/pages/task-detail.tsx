@@ -1,18 +1,19 @@
-import { Ban, FilePen, Play, RotateCw, SkipForward } from 'lucide-react'
-import { Suspense, lazy, useState } from 'react'
+import { Ban, FilePen, Pencil, Play, RotateCw, SkipForward } from 'lucide-react'
+import { type ReactNode, Suspense, lazy, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { Card, Empty, Facts, Loaded, Loading, Notice, Page, Section } from '@/components/common'
+import { Card, Empty, Facts, Loaded, Loading, Notice, Page, Section, TITLE } from '@/components/common'
 import { LogViewer } from '@/components/log-viewer'
 import { PROFILES } from '@/components/settings-fields'
 import { TaskBadge } from '@/components/status'
 import { TaskMenu, can, useTaskActions } from '@/components/task-actions'
+import { TaskEffort, TaskModel, TextSetting, useTaskField } from '@/components/task-fields'
 import { Button } from '@/components/ui/button'
-import { Select, SwitchField } from '@/components/ui/form'
+import { Field, Input, Select, SwitchField } from '@/components/ui/form'
 import { Tabs } from '@/components/ui/tabs'
-import { FAILURE_LABELS, formatDateTime, formatDuration, humanize } from '@/lib/format'
+import { FAILURE_LABELS, formatDateTime, formatDuration, humanize, parseTags } from '@/lib/format'
 import { fileName } from '@/lib/markdown-import'
-import { rpc, updateRow, useAction, useAttempts, useCancelCommand, useProjects, useQueues, useTask, useTimezone, useWorkers } from '@/lib/query'
-import type { Attempt, Task } from '@/lib/types'
+import { rpc, useAction, useAttempts, useCancelCommand, useProjects, useQueues, useTask, useTimezone, useWorkers } from '@/lib/query'
+import type { Attempt, PermissionProfile, Project, Task } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
 import { useConfirm } from '@/components/confirm'
 import { WaitReasons } from '@/components/wait-reasons'
@@ -44,10 +45,11 @@ function Detail({ task }: { task: Task }) {
   const attempt = attempts.find((a) => a.id === chosen) ?? attempts[0]
   const running = task.status === 'running'
   const [tab, setTab] = useState<'log' | 'result' | 'prompt' | 'changes'>(task.status === 'completed' ? 'result' : task.attempt_count ? 'log' : 'prompt')
-  const keep = useAction((value: boolean) => updateRow('tasks', task.id, { keep_logs: value }), 'Saved')
+  const keep = useTaskField(task, 'keep_logs')
+  const editable = can.edit(task.status)
 
   return (
-    <Page title={task.title} back={queue ? { to: `/queues/${queue.id}`, label: queue.name } : { to: '/tasks', label: 'Tasks' }}
+    <Page title={task.title} heading={editable && <Title task={task} />} back={queue ? { to: `/queues/${queue.id}`, label: queue.name } : { to: '/tasks', label: 'Tasks' }}
       meta={<>
         <TaskBadge status={task.status} cancelling={Boolean(task.cancel_requested_at)} />
         {project && <Link to={`/projects/${project.id}`} className="hover:text-foreground">{project.name}</Link>}
@@ -55,7 +57,7 @@ function Detail({ task }: { task: Task }) {
         {[task.category, ...task.tags].filter(Boolean).map((tag) => <span key={tag}>#{tag}</span>)}
       </>}
       actions={<>
-        {can.edit(task.status) && <Button variant="outline" asChild><Link to={`/tasks/${task.id}/edit`}><FilePen />Edit</Link></Button>}
+        {editable && <Button variant="outline" asChild><Link to={`/tasks/${task.id}/edit`}><FilePen />Edit</Link></Button>}
         {['failed', 'blocked', 'interrupted'].includes(task.status) && <Button variant="outline" disabled={actions.pending} onClick={actions.skip}><SkipForward />Skip</Button>}
         {['failed', 'blocked', 'interrupted', 'cancelled', 'skipped'].includes(task.status) && <Button disabled={actions.pending} onClick={() => actions.retry()}><RotateCw />Retry</Button>}
         {can.run(task.status) && <Button disabled={actions.pending} onClick={actions.run}><Play />Run now</Button>}
@@ -75,12 +77,16 @@ function Detail({ task }: { task: Task }) {
       )}
       {running && task.progress && <p className="truncate font-mono text-xs text-muted-foreground"><span className="text-running">▸</span> {task.progress}</p>}
 
-      <Card className="p-4">
-        <Facts items={[
+      <Card className="divide-y">
+        {editable && <Settings task={task} project={project} />}
+        <Facts className="p-4" items={[
           ['Duration', running && task.started_at ? formatDuration(now - Date.parse(task.started_at)) : formatDuration(attempt?.duration_ms)],
-          ['Model', attempt?.model ?? task.model ?? project?.default_model ?? 'Claude default'],
-          ['Effort', humanize(attempt?.effort ?? task.effort ?? project?.default_effort ?? 'Claude default')],
-          ['Permissions', project && PROFILES[task.permission_profile ?? project.default_permission_profile].label],
+          // While the settings above can be changed, these say what the shown attempt really used.
+          ...(!editable || attempt ? [
+            [editable ? 'Model used' : 'Model', attempt?.model ?? task.model ?? project?.default_model ?? 'Claude default'],
+            [editable ? 'Effort used' : 'Effort', humanize(attempt?.effort ?? task.effort ?? project?.default_effort ?? 'Claude default')],
+          ] as [string, string][] : []),
+          ...(!editable ? [['Permissions', project && PROFILES[task.permission_profile ?? project.default_permission_profile].label], ['Priority', task.priority]] as [string, ReactNode][] : []),
           ['Machine', worker?.name],
           ['Scheduled start', formatDateTime(task.scheduled_at ?? queue?.scheduled_at, zone)],
           ['Started', formatDateTime(task.started_at, zone)],
@@ -106,10 +112,64 @@ function Detail({ task }: { task: Task }) {
       {tab === 'log' && (attempt
         ? <div className="grid gap-3">
             <LogViewer key={attempt.id} attemptId={attempt.id} live={attempt.id === task.current_attempt_id && running} name={fileName(task.title).slice(0, -3)} />
-            <SwitchField label="Keep cloud logs" hint="Exclude this task from automatic log cleanup. Its record and result are always kept." checked={task.keep_logs} disabled={keep.isPending} onChange={(v) => keep.mutate(v)} />
+            <SwitchField label="Keep cloud logs" hint="Exclude this task from automatic log cleanup. Its record and result are always kept." checked={keep.value ?? false} disabled={keep.pending} onChange={(v) => keep.save(v)} />
           </div>
         : <Empty title="Nothing has run yet">The log appears here once the machine starts this task.</Empty>)}
     </Page>
+  )
+}
+
+function Title({ task }: { task: Task }) {
+  const [text, setText] = useState<string | null>(null)
+  const { value, save, pending } = useTaskField(task, 'title')
+  if (text === null) {
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        <h1 className={TITLE}>{value}</h1>
+        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Edit title" onClick={() => setText(task.title)}><Pencil /></Button>
+      </div>
+    )
+  }
+  const next = text.trim()
+  // Stays open if it could not be saved, so that nothing typed is lost.
+  const submit = () => { if (next === task.title) setText(null); else if (next && !pending) save(next, { onSuccess: () => setText(null) }) }
+  return (
+    <div className="flex w-full max-w-2xl min-w-0 gap-2">
+      <h1 className="sr-only">{task.title}</h1>
+      <Input autoFocus aria-label="Title" maxLength={300} className="bg-card font-semibold" value={text} onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') submit(); else if (e.key === 'Escape') setText(null) }} />
+      <Button disabled={!next || pending} onClick={submit}>Save</Button>
+      <Button variant="outline" onClick={() => setText(null)}>Cancel</Button>
+    </div>
+  )
+}
+
+/** What can be changed without opening the editor. Each field is saved by itself. */
+function Settings({ task, project }: { task: Task; project: Project | undefined }) {
+  const confirm = useConfirm()
+  const permissions = useTaskField(task, 'permission_profile')
+  const priority = useTaskField(task, 'priority')
+  const category = useTaskField(task, 'category')
+  const tags = useTaskField(task, 'tags')
+  const setPermissions = async (profile: PermissionProfile | null) => {
+    if (profile === 'trusted' && !await confirm({ title: 'Skip all permission checks?', action: 'Use trusted profile', destructive: true,
+      description: 'Claude Code can then run any command as the worker’s user without asking when this task runs. The machine must allow it for this directory or have full access.' })) return
+    permissions.save(profile)
+  }
+  return (
+    <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3">
+      <Field label="Model"><TaskModel task={task} /></Field>
+      <Field label="Effort"><TaskEffort task={task} className="pr-2" /></Field>
+      <Field label="Permissions" className="col-span-2 sm:col-span-1">
+        <Select className={permissions.value ? 'pr-2' : 'pr-2 text-muted-foreground'} value={permissions.value ?? ''} onChange={(e) => setPermissions((e.target.value || null) as PermissionProfile | null)}>
+          <option value="">Default{project && ` (${PROFILES[project.default_permission_profile].label})`}</option>
+          {Object.entries(PROFILES).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+        </Select>
+      </Field>
+      <Field label="Priority"><TextSetting type="number" min={-100} max={100} value={String(priority.value)} onSave={(text) => priority.save(Math.max(-100, Math.min(100, Math.round(Number(text)) || 0)))} /></Field>
+      <Field label="Category"><TextSetting maxLength={100} placeholder="None" value={category.value ?? ''} onSave={(text) => category.save(text)} /></Field>
+      <Field label="Tags" className="col-span-2 sm:col-span-1"><TextSetting placeholder="input, mobile" value={(tags.value ?? []).join(', ')} onSave={(text) => tags.save(parseTags(text))} /></Field>
+    </div>
   )
 }
 

@@ -4,14 +4,14 @@ import { Link, useParams } from 'react-router'
 import { MACHINE_ACTIONS, TASK_ACTIONS } from '@/components/bulk-actions'
 import { Card, Empty, Facts, Loaded, Notice, Page, Section } from '@/components/common'
 import { useConfirm } from '@/components/confirm'
-import { RunningTasks, withStatus } from '@/components/running-tasks'
 import { SelectBox, SelectionBar, useSelection } from '@/components/selection'
 import { WorkerBadge } from '@/components/status'
+import { TaskList, TaskRows } from '@/components/task-list'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/form'
 import { Dialog } from '@/components/ui/overlay'
 import { PAUSE_REASONS, formatDateTime, formatDuration, humanize, isOnline, lastContact } from '@/lib/format'
-import { rpc, updateRow, useAction, useOverview, useTimezone, useWorkerHistory, useWorkers } from '@/lib/query'
+import { rpc, updateRow, useAction, useOverview, useProjects, useTimezone, useUrgentTasks, useWorkerHistory, useWorkers } from '@/lib/query'
 import type { Worker } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
 
@@ -93,8 +93,9 @@ function Detail({ worker: w }: { worker: Worker }) {
   const now = useNow(5000)
   const confirm = useConfirm()
   const history = useWorkerHistory(w.id)
-  const overview = useOverview().data
-  const running = withStatus(overview?.running.filter((t) => t.worker_name === w.name) ?? [])
+  const projects = useProjects().data?.filter((p) => p.worker_id === w.id)
+  const tasks = useUrgentTasks()
+  const running = tasks.data?.filter((t) => t.status === 'running' && projects?.some((p) => p.id === t.project_id)) ?? []
   const selection = useSelection(running)
   const [relinking, setRelinking] = useState(false)
   const [slots, setSlots] = useState(String(w.max_concurrency))
@@ -124,7 +125,9 @@ function Detail({ worker: w }: { worker: Worker }) {
           ...metrics(w),
         ]} />
       </Card>
-      {overview && <Section title="Running now" action={<SelectionBar compact selection={selection} actions={TASK_ACTIONS} />}><RunningTasks tasks={running} now={now} selection={selection} /></Section>}
+      <Section title="Running now" action={<SelectionBar compact selection={selection} actions={TASK_ACTIONS} />}>
+        <Loaded query={tasks}>{() => running.length ? <TaskList><TaskRows tasks={running} selection={selection} /></TaskList> : <p className="text-muted-foreground">Nothing is running.</p>}</Loaded>
+      </Section>
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Recent runs">
           <Loaded query={history}>{({ attempts }) => attempts.length ? <Card><ul>{attempts.map((a) => (

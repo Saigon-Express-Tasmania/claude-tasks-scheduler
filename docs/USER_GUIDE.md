@@ -94,6 +94,17 @@ update public.tasks set archived_at = null where archived_at > '2026-01-31 18:00
 
 **Usage limits:** the task waits until the time that Claude Code names, or for the times set in **Settings**. It then continues the same session.
 
+## Lists of tasks
+
+Every page shows tasks in the same list, with project, queue, status, duration, attempts, model, effort and the time that matters.
+
+- **Running tasks come first, then those that need attention, then the rest.** In **Tasks** this holds across all pages of **All**. In a queue, waiting tasks follow in the order in which they run, and finished ones are at the end. **History** and **Schedule** stay in the order of time.
+- **Model** and **Effort** can be changed right in the list, as long as the task is not running or completed. A task that has failed uses the new values in its next attempt.
+- **Model** suggests the current Claude models and takes any other name you type. A short name such as `opus` always means the latest version, and a full name such as `claude-opus-5-6` stays with that one.
+- On the page of a task you can change its title, model, effort, permissions, priority, category and tags in place. Prompt, project, queue and limits are under **Edit**.
+
+These fields are saved one by one as soon as you choose a value, press Enter or leave the field. Only that one field is sent, so a change to another field from another device stays.
+
 ## Several items at once
 
 Tick items in any list, or use **Select all**, and choose what to do under **Actions**. This works for tasks, queues, projects, templates and machines, and on **Overview**, **Schedule** and **History**.

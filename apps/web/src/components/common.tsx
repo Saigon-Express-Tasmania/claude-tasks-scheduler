@@ -4,14 +4,19 @@ import { Link } from 'react-router'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 
-export function Page({ title, back, actions, children, meta }:
-  { title: string; back?: { to: string; label: string }; actions?: ReactNode; meta?: ReactNode; children: ReactNode }) {
+export const TITLE = 'min-w-0 text-xl font-semibold tracking-tight'
+
+export function Page({ title, heading, back, actions, children, meta }: {
+  title: string; back?: { to: string; label: string }; actions?: ReactNode; meta?: ReactNode; children: ReactNode
+  /** Replaces the plain title. Has to contain the h1. */
+  heading?: ReactNode
+}) {
   return (
     <div className="mx-auto grid w-full max-w-6xl min-w-0 grid-cols-[minmax(0,1fr)] gap-5 px-4 py-5 md:px-6">
       <header className="grid gap-2">
         {back && <Link to={back.to} className="inline-flex w-fit items-center gap-1 py-1 text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="size-3.5" />{back.label}</Link>}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <h1 className="min-w-0 text-xl font-semibold tracking-tight">{title}</h1>
+          {heading || <h1 className={TITLE}>{title}</h1>}
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
         {meta && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">{meta}</div>}

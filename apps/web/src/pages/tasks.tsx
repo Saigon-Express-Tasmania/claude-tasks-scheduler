@@ -7,20 +7,20 @@ import { Empty, Page } from '@/components/common'
 import { useConfirm } from '@/components/confirm'
 import { ImportDialog } from '@/components/import-dialog'
 import { plural, useSelection } from '@/components/selection'
-import { FINISHED } from '@/components/task-actions'
 import { TaskResults } from '@/components/task-results'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/form'
 import { Tabs } from '@/components/ui/tabs'
 import { findTaskIds, useAction, useProjects, useTasks } from '@/lib/query'
+import { ATTENTION, FINISHED, WAITING } from '@/lib/task-groups'
 import type { TaskStatus } from '@/lib/types'
 
-const VIEWS: Record<string, { label: string; statuses: TaskStatus[] }> = {
+const VIEWS: Record<string, { label: string; statuses: readonly TaskStatus[] }> = {
   all: { label: 'All', statuses: [] },
   drafts: { label: 'Drafts', statuses: ['draft'] },
-  waiting: { label: 'Waiting', statuses: ['queued', 'scheduled', 'retry_wait'] },
+  waiting: { label: 'Waiting', statuses: WAITING },
   running: { label: 'Running', statuses: ['running'] },
-  attention: { label: 'Needs attention', statuses: ['failed', 'blocked', 'interrupted'] },
+  attention: { label: 'Needs attention', statuses: ATTENTION },
   finished: { label: 'Finished', statuses: FINISHED },
 }
 
@@ -35,7 +35,7 @@ export default function Tasks() {
   const projects = useProjects().data ?? []
   useEffect(() => { const timer = setTimeout(() => { setSearch(text); setPage(0) }, 400); return () => clearTimeout(timer) }, [text])
   const update = (key: string, value: string) => { params.set(key, value); if (!value) params.delete(key); setParams(params, { replace: true }); setPage(0) }
-  const query = useTasks({ statuses: VIEWS[view]?.statuses, project, search, page })
+  const query = useTasks({ statuses: VIEWS[view]?.statuses, project, search, page, urgentFirst: view === 'all' })
   const selection = useSelection(query.data?.rows, { paged: true })
   // What is selected always matches the filter.
   useEffect(() => selection.clear(), [view, project, search])
@@ -55,7 +55,7 @@ export default function Tasks() {
           </Select>
         </div>
       </div>
-      <TaskResults query={query} selection={selection} page={page} onPage={setPage} empty={filtered ? <Empty title="No matching tasks" />
+      <TaskResults query={query} selection={selection} page={page} onPage={setPage} grouped={view === 'all'} empty={filtered ? <Empty title="No matching tasks" />
         : <Empty title="No tasks yet" action={<Button asChild><Link to="/tasks/new">Write a prompt</Link></Button>}>Prepare prompts now and decide later when they run.</Empty>}>
         {(view === 'all' || view === 'finished') && <ArchiveAll project={project} search={search} />}
       </TaskResults>

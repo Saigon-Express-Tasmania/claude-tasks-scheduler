@@ -1,8 +1,9 @@
 import { Archive, ArchiveRestore, Ban, CalendarClock, Copy, ListPlus, Pause, Play, Repeat, RotateCcw, RotateCw, SkipForward, Trash2, Undo2 } from 'lucide-react'
 import { deleteRow, rpc, updateRow } from '@/lib/query'
+import { FINISHED, WAITING } from '@/lib/task-groups'
 import type { Project, QueueOverview, TaskSummary, Template, Worker } from '@/lib/types'
 import type { BulkAction } from './selection'
-import { FINISHED, WAITING, can } from './task-actions'
+import { can } from './task-actions'
 
 export type TaskItem = Pick<TaskSummary, 'id' | 'title' | 'status'> & Partial<Pick<TaskSummary, 'position' | 'cancel_requested_at'>>
 export type QueueItem = Pick<QueueOverview, 'id' | 'name' | 'status' | 'scheduled_at' | 'total' | 'drafts' | 'pending' | 'running'>

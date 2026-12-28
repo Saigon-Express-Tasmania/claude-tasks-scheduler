@@ -1,7 +1,8 @@
 import { Link } from 'react-router'
 import { QUEUE_ACTIONS, TASK_ACTIONS, TEMPLATE_ACTIONS } from '@/components/bulk-actions'
-import { Card, Empty, Loading, Page, Section } from '@/components/common'
+import { Empty, Loading, Page, Section } from '@/components/common'
 import { type BulkAction, SelectBox, SelectionBar, lift, useSelection } from '@/components/selection'
+import { ROW, TaskList, TaskRow } from '@/components/task-list'
 import { Button } from '@/components/ui/button'
 import { formatTime } from '@/lib/format'
 import { useProjects, useQueues, useTemplates, useTimezone, useUpcoming } from '@/lib/query'
@@ -35,12 +36,15 @@ export default function Schedule() {
       <SelectionBar selection={selection} actions={ACTIONS} />
       {days.length ? days.map((d) => (
         <Section key={d} title={d}>
-          <Card><ul>{items.filter((i) => day(i.at) === d).map((item) => (
-            <li key={item.id} className="flex items-center border-b pl-1.5 last:border-b-0 hover:bg-raised"><SelectBox selection={selection} item={item} /><Link to={item.to} className="flex min-w-0 flex-1 gap-4 py-2.5 pr-4 pl-1.5">
-              <span className="w-20 shrink-0 text-muted-foreground tabular">{formatTime(item.at, zone)}</span>
-              <span className="min-w-0"><span className="block truncate font-medium">{item.title}</span><span className="block truncate text-xs text-muted-foreground">{[item.note, item.project].filter(Boolean).join(', ')}</span></span>
-            </Link></li>
-          ))}</ul></Card>
+          <TaskList>{items.filter((i) => day(i.at) === d).map((item) => item.task ? <TaskRow key={item.id} task={item.task} leading={<SelectBox selection={selection} item={item} />} time={formatTime(item.at, zone)} /> : (
+            <li key={item.id} className={ROW}>
+              <SelectBox selection={selection} item={item} />
+              <Link to={item.to} className="col-[2/-1] grid gap-0.5 py-1.5">
+                <span className="truncate font-medium"><span className="mr-2 font-normal text-muted-foreground tabular">{formatTime(item.at, zone)} </span>{item.title}</span>
+                <span className="truncate text-xs text-muted-foreground">{[item.note, item.project].filter(Boolean).join(' · ')}</span>
+              </Link>
+            </li>
+          ))}</TaskList>
         </Section>
       )) : <Empty title="Nothing is scheduled" action={<Button asChild><Link to="/queues">Go to queues</Link></Button>}>Schedule a task or a whole queue from its page, or let a template repeat.</Empty>}
     </Page>

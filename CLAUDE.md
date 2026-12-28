@@ -29,4 +29,6 @@ Schedules prompts and supervises Claude Code on the owner's computers. Static Re
 - `worker/src/claude_scheduler_worker/claude_cli.py`: everything that depends on Claude Code's flags and output
 - `worker/tests/fake_claude.py`: the simulated CLI. `FAKE: <scenario>` in a prompt selects what it does.
 - `apps/web/src/lib/query.ts`: all reads, polling and error handling
+- `apps/web/src/components/task-list.tsx`: the one list of tasks for all pages. Running and attention first, see `lib/task-groups.ts`.
+- `apps/web/src/components/settings-fields.tsx`: the suggested models. Update `MODELS` when new ones are released.
 - `apps/web/src/index.css`: colours. Colour means state, so do not use it as decoration.

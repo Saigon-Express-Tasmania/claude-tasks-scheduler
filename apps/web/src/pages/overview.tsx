@@ -3,12 +3,12 @@ import { Link } from 'react-router'
 import { QUEUE_ACTIONS, TASK_ACTIONS } from '@/components/bulk-actions'
 import { Card, Empty, Loaded, Page, Section } from '@/components/common'
 import { QueueCard } from '@/components/queue-card'
-import { RunningTasks, withStatus } from '@/components/running-tasks'
 import { SelectBox, SelectionBar, useSelection } from '@/components/selection'
-import { TaskBadge, WorkerBadge } from '@/components/status'
+import { WorkerBadge } from '@/components/status'
+import { TaskList, TaskRows } from '@/components/task-list'
 import { Button } from '@/components/ui/button'
 import { formatAgo, formatDateTime, humanize, isOnline, lastContact } from '@/lib/format'
-import { useOverview, useTimezone } from '@/lib/query'
+import { useOverview, useTimezone, useUrgentTasks } from '@/lib/query'
 import type { AuditLog, Overview as OverviewData } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
 
@@ -20,6 +20,7 @@ export const activityLink = (entry: AuditLog) => entry.entity_id === null ? null
   : { task: `/tasks/${entry.entity_id}`, queue: `/queues/${entry.entity_id}`, worker: `/machines/${entry.entity_id}` }[entry.entity_type] ?? null
 
 export default function Overview() {
+  useUrgentTasks() // loads side by side with the rest
   return (
     <Page title="Overview" actions={<Button asChild><Link to="/tasks/new"><Plus />New task</Link></Button>}>
       <Loaded query={useOverview()}>{(data) => data.workers.length ? <Dashboard data={data} /> : <FirstSteps />}</Loaded>
@@ -33,12 +34,17 @@ const FirstSteps = () => (
   </Empty>
 )
 
+const ATTENTION_SHOWN = 10
+
 function Dashboard({ data }: { data: OverviewData }) {
   const zone = useTimezone()
   const now = useNow()
-  const runningTasks = withStatus(data.running)
+  const tasks = useUrgentTasks()
+  const runningTasks = tasks.data?.filter((t) => t.status === 'running') ?? []
+  const attentionTasks = tasks.data?.filter((t) => t.status !== 'running') ?? []
+  const attentionShown = attentionTasks.slice(0, ATTENTION_SHOWN)
   const running = useSelection(runningTasks)
-  const attention = useSelection(data.attention)
+  const attention = useSelection(attentionShown)
   const queues = useSelection(data.queues)
   const count = (...keys: (keyof typeof data.counts)[]) => keys.reduce((sum, key) => sum + (data.counts[key] ?? 0), 0)
   const online = data.workers.filter((w) => isOnline(w.last_heartbeat_at, now)).length
@@ -60,20 +66,14 @@ function Dashboard({ data }: { data: OverviewData }) {
       </Card>
 
       <Section title="Running now" action={<SelectionBar compact selection={running} actions={TASK_ACTIONS} />}>
-        <RunningTasks tasks={runningTasks} now={now} selection={running} />
+        <Loaded query={tasks}>{() => runningTasks.length ? <TaskList><TaskRows tasks={runningTasks} selection={running} /></TaskList> : <p className="text-muted-foreground">Nothing is running.</p>}</Loaded>
       </Section>
 
-      {data.attention.length > 0 && (
-        <Section title="Needs attention" action={<SelectionBar compact selection={attention} actions={TASK_ACTIONS} />}>
-          <Card><ul>{data.attention.map((task) => (
-            <li key={task.id} className="flex items-center border-b pl-1.5 last:border-b-0 hover:bg-raised">
-              <SelectBox selection={attention} item={task} />
-              <Link to={`/tasks/${task.id}`} className="grid min-w-0 flex-1 gap-0.5 py-2.5 pr-4 pl-1.5">
-                <span className="flex items-center gap-3"><span className="truncate font-medium">{task.title}</span><TaskBadge status={task.status} className="ml-auto" /></span>
-                <span className="truncate text-xs text-muted-foreground">{task.failure_reason}</span>
-              </Link>
-            </li>
-          ))}</ul></Card>
+      {attentionShown.length > 0 && (
+        <Section title="Needs attention" action={<SelectionBar compact selection={attention} actions={TASK_ACTIONS}>
+          {attentionTasks.length > attentionShown.length && <Link to="/tasks?view=attention" className="text-xs text-muted-foreground hover:text-foreground">All {attentionTasks.length}</Link>}
+        </SelectionBar>}>
+          <TaskList><TaskRows tasks={attentionShown} selection={attention} /></TaskList>
         </Section>
       )}
 

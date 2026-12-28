@@ -12,7 +12,7 @@ import { Field, Input, Select, SwitchField } from '@/components/ui/form'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/overlay'
 import { useUserId } from '@/lib/auth'
 import { clearDraft, loadDraft, saveDraft } from '@/lib/drafts'
-import { formatAgo } from '@/lib/format'
+import { formatAgo, parseTags } from '@/lib/format'
 import { download, fileName, toMarkdown } from '@/lib/markdown-import'
 import { RequestError, deleteRow, insertRow, rpc, unwrap, useAction, useDependencies, useProjects, useQueues, useTask, useTasks, useTemplates } from '@/lib/query'
 import { supabase } from '@/lib/supabase'
@@ -29,7 +29,7 @@ const EMPTY: Values = {
 }
 const fromTask = (task: Task): Values => Object.fromEntries(
   Object.keys(EMPTY).map((key) => [key, key === 'tags' ? task.tags.join(', ') : task[key as keyof Task]])) as unknown as Values
-const toRow = (values: Values) => ({ ...values, title: values.title.trim(), tags: values.tags.split(',').map((t) => t.trim()).filter(Boolean) })
+const toRow = (values: Values) => ({ ...values, title: values.title.trim(), tags: parseTags(values.tags) })
 
 const AUTOSAVE_MS = 5000
 

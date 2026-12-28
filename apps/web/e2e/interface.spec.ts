@@ -176,6 +176,134 @@ test('login, deep links, settings, templates and logout', async ({ page, owner, 
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual(['scheduler:theme'])
 })
 
+test('urgent tasks come first, and model and effort are changed in the list', async ({ page, owner, machine }) => {
+  const { project } = await setUpProject(owner, machine, { default_model: 'opus', default_effort: 'high' })
+  const main = page.getByRole('main')
+  const titles = (within: Locator = main) => within.locator('a[href^="/tasks/"]:not([href="/tasks/new"])').allTextContents()
+  const settings = async (id: string) => { const [{ model, effort }] = await sql('select model, effort from public.tasks where id = $1', id); return [model, effort] }
+  // The urgent ones are the oldest. Without their special place they would be on the last page.
+  const old = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString()
+  await addTask(owner, project, 'Broken physics', 'Fix it', { status: 'failed', failure_reason: 'The build is broken', created_at: old(90), started_at: old(80), finished_at: old(79) })
+  await addTask(owner, project, 'Render trailer', 'Render it', { status: 'running', created_at: old(100), started_at: old(1), progress: 'Frame 12' })
+  await sql(`insert into public.tasks (owner_id, project_id, title, prompt, created_at) select $1, $2, 'Idea ' || n, 'Do it', now() - n * interval '1 minute' from generate_series(1, 34) n`, owner.id, project)
+  const task = await addTask(owner, project, 'Tune jumps', 'Tune them')
+
+  await login(page, owner, '/tasks')
+  await expect(main.getByText('Running and needs attention')).toBeVisible()
+  const first = await titles()
+  expect(first.slice(0, 4)).toEqual(['Render trailer', 'Broken physics', 'Tune jumps', 'Idea 1'])
+  expect(first).toHaveLength(30)
+  await page.getByRole('button', { name: 'Older' }).click()
+  await expect(main.getByRole('link', { name: 'Idea 34' })).toBeVisible()
+  const second = await titles()
+  expect(second).toHaveLength(7) // every task is on one page exactly once
+  expect(new Set([...first, ...second]).size).toBe(37)
+  await page.getByRole('button', { name: 'Newer' }).click()
+
+  const model = page.getByRole('combobox', { name: 'Model of Tune jumps' })
+  const effort = page.getByRole('combobox', { name: 'Effort of Tune jumps' })
+  await expect(model).toHaveAttribute('placeholder', 'Default (opus)')
+  await effort.selectOption('max')
+  await expect.poll(() => settings(task)).toEqual([null, 'max'])
+  await model.click()
+  const suggestions = page.getByRole('listbox', { name: 'Suggestions' }).getByRole('option')
+  await expect(suggestions).toHaveText([/^Default \(opus\)/, /^opus/, /^sonnet/, /^haiku/, /^fable/, /^claude-/, /^claude-/, /^claude-/, /^claude-/, /^claude-/, /^claude-/, /^claude-/])
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/model-list.png` })
+  await suggestions.filter({ hasText: 'claude-sonnet-5-6' }).click()
+  await expect.poll(() => settings(task)).toEqual(['claude-sonnet-5-6', 'max'])
+  await expect(model).toHaveValue('claude-sonnet-5-6')
+
+  await model.click() // any other name can be typed
+  await page.keyboard.type('my-gateway/tuned')
+  await expect(page.getByText('Press Enter to use “my-gateway/tuned”.')).toBeVisible()
+  expect(await settings(task)).toEqual(['claude-sonnet-5-6', 'max']) // not before that
+  await page.keyboard.press('Enter')
+  await expect.poll(() => settings(task)).toEqual(['my-gateway/tuned', 'max'])
+  await model.fill('two words')
+  await expect(page.getByText('This is not a valid name.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(model).toHaveValue('my-gateway/tuned')
+  await model.click()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => settings(task)).toEqual([null, 'max'])
+  await expect(model).toHaveValue('')
+
+  // What runs cannot be changed, also if it started after the list was loaded.
+  await expect(page.getByRole('combobox', { name: 'Model of Render trailer' })).toHaveCount(0)
+  await page.route('**/rest/v1/tasks?select=*', (route) => route.request().method() === 'GET' ? route.abort() : route.continue())
+  await sql(`update public.tasks set status = 'queued' where id = $1`, task)
+  await sql(`update public.tasks set status = 'running' where id = $1`, task)
+  await effort.selectOption('low')
+  await expect(page.getByText('A running task cannot be edited')).toBeVisible()
+  expect(await settings(task)).toEqual([null, 'max'])
+  await page.unroute('**/rest/v1/tasks?select=*')
+  await expect(effort).toHaveCount(0)
+})
+
+test('a queue shows urgent tasks first and finished ones last', async ({ page, owner, machine }) => {
+  const { project } = await setUpProject(owner, machine)
+  const [{ id: queue }] = await sql(`insert into public.queues (owner_id, project_id, name, status) values ($1, $2, 'Levels', 'active') returning id`, owner.id, project)
+  const now = new Date().toISOString()
+  for (const [title, values] of Object.entries({
+    Done: { status: 'completed', started_at: now, finished_at: now }, Broken: { status: 'failed', failure_reason: 'Broken', started_at: now, finished_at: now },
+    Third: { status: 'queued' }, Live: { status: 'running', started_at: now }, Fourth: { status: 'draft' },
+  })) await addTask(owner, project, title, title, { queue_id: queue, ...values })
+  await login(page, owner, `/queues/${queue}`)
+  await expect(page.getByRole('main').locator('a[href^="/tasks/"]:not([href^="/tasks/new"])')).toHaveText(['Live', 'Broken', 'Third', 'Fourth', 'Done'])
+  await expect(page.getByRole('button', { name: /^Move / })).toHaveCount(2)
+})
+
+test('basic data is edited on the page of the task', async ({ page, owner, machine }) => {
+  const { project } = await setUpProject(owner, machine, { default_model: 'opus' })
+  const task = await addTask(owner, project, 'Jump', 'First version')
+  const row = async () => (await sql('select title, prompt, model, effort, permission_profile, priority, category, tags from public.tasks where id = $1', task))[0]
+  const expected: Record<string, unknown> = { title: 'Jump', prompt: 'First version', model: null, effort: null, permission_profile: null, priority: 0, category: '', tags: [] }
+  const saved = (change: object) => expect.poll(row).toEqual(Object.assign(expected, change))
+  await login(page, owner, `/tasks/${task}`)
+
+  await page.getByRole('button', { name: 'Edit title' }).click()
+  await page.getByLabel('Title').fill('Nothing')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { level: 1, name: 'Jump' })).toBeVisible()
+  await page.getByRole('button', { name: 'Edit title' }).click()
+  await page.getByLabel('Title').fill('Double jump')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Double jump' })).toBeVisible()
+  await saved({ title: 'Double jump' })
+
+  // An edit of another field that this page has not seen yet stays.
+  await sql(`update public.tasks set prompt = 'From the phone' where id = $1`, task)
+  await page.getByLabel('Model', { exact: true }).fill('haiku')
+  await page.keyboard.press('Tab') // leaving the field saves it
+  await page.getByLabel('Effort', { exact: true }).selectOption('low')
+  await saved({ prompt: 'From the phone', model: 'haiku', effort: 'low' })
+  await page.getByLabel('Tags').fill('input, , mobile')
+  await page.getByLabel('Category').fill('Controls')
+  await page.getByLabel('Priority').fill('500')
+  await page.keyboard.press('Enter')
+  await saved({ tags: ['input', 'mobile'], category: 'Controls', priority: 100 })
+  await page.getByLabel('Category').fill('Other')
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('Category')).toHaveValue('Controls')
+
+  await page.getByLabel('Permissions').selectOption('trusted')
+  await page.getByRole('dialog').getByRole('button', { name: 'Go back' }).click()
+  await expect(page.getByLabel('Permissions')).toHaveValue('')
+  await saved({})
+  await page.getByLabel('Permissions').selectOption('trusted')
+  await page.getByRole('button', { name: 'Use trusted profile' }).click()
+  await saved({ permission_profile: 'trusted' })
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: `${process.env.SCREENSHOTS}/task-settings.png` })
+
+  await sql(`update public.tasks set status = 'queued' where id = $1`, task)
+  await sql(`update public.tasks set status = 'running' where id = $1`, task)
+  await sql(`update public.tasks set status = 'completed', finished_at = now() where id = $1`, task)
+  await expect(page.getByLabel('Model', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Edit title' })).toHaveCount(0)
+  await expect(page.getByText('haiku')).toBeVisible()
+})
+
 async function seed(owner: Account, machine: Machine) {
   const { rpc, project, worker } = await setUpProject(owner, machine, { description: 'A small arcade game', default_model: 'opus', default_effort: 'high', git_checkpoint: 'branch' })
   await machine.start()

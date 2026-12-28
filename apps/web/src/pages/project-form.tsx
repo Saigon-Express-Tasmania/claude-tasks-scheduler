@@ -2,11 +2,10 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Empty, Loaded, Loading, Page, Section } from '@/components/common'
 import { useConfirm } from '@/components/confirm'
-import { EFFORTS, GIT_MODES, ModelField, ModelList, PROFILES } from '@/components/settings-fields'
+import { EffortSelect, GIT_MODES, ModelField, PROFILES } from '@/components/settings-fields'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, SwitchField, Textarea } from '@/components/ui/form'
 import { useUserId } from '@/lib/auth'
-import { humanize } from '@/lib/format'
 import { deleteRow, insertRow, updateRow, useAction, useProjects, useWorkers } from '@/lib/query'
 import type { Project, Worker } from '@/lib/types'
 
@@ -63,7 +62,6 @@ function Form({ project, workers }: { project?: Project; workers: Worker[] }) {
       {project && <Button variant="outline" asChild><Link to={`/tasks?project=${project.id}`}>Tasks</Link></Button>}
       <Button disabled={!form.name.trim() || !path.startsWith('/') || save.isPending} onClick={() => save.mutate({}, { onSuccess: () => navigate('/projects') })}>{project ? 'Save' : 'Create project'}</Button>
     </>}>
-      <ModelList />
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Location">
           <Card className="grid gap-4 p-4">
@@ -82,7 +80,7 @@ function Form({ project, workers }: { project?: Project; workers: Worker[] }) {
         <Section title="Defaults for tasks">
           <Card className="grid gap-4 p-4 sm:grid-cols-2">
             <ModelField value={form.default_model} onChange={(default_model) => set({ default_model })} fallback="Claude default" />
-            <Field label="Reasoning effort"><Select value={form.default_effort ?? ''} onChange={(e) => set({ default_effort: e.target.value || null })}><option value="">Claude default</option>{EFFORTS.map((e) => <option key={e} value={e}>{humanize(e)}</option>)}</Select></Field>
+            <Field label="Reasoning effort"><EffortSelect value={form.default_effort} onChange={(default_effort) => set({ default_effort })} fallback="Claude default" /></Field>
             <Field label="Permissions" hint={fullAccess ? { ...FULL_ACCESS_HINTS, automatic: PROFILES.automatic.hint }[form.default_permission_profile] : PROFILES[form.default_permission_profile].hint} className="sm:col-span-2">
               <Select value={form.default_permission_profile} onChange={async (e) => {
                 const value = e.target.value as Project['default_permission_profile']

@@ -1,9 +1,9 @@
 import { Link } from 'react-router'
 import { describeWait } from '@/lib/format'
 import { useTimezone, useWaitReasons } from '@/lib/query'
+import { WAITING } from '@/lib/task-groups'
 import type { TaskSummary } from '@/lib/types'
 import { Notice } from './common'
-import { WAITING } from './task-actions'
 
 /** Why a task has not started yet, from the same rules that decide when it may start. */
 export function WaitReasons({ task, title }: { task: Pick<TaskSummary, 'id' | 'status'>; title?: string }) {

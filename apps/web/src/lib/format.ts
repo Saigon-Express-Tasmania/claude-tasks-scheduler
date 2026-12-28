@@ -77,6 +77,8 @@ export function utcToZoned(value: string | number, timeZone: string): string {
   return new Date(utc + zoneOffset(utc, timeZone)).toISOString().slice(0, 16)
 }
 
+export const parseTags = (text: string) => text.split(',').map((tag) => tag.trim()).filter(Boolean)
+
 export const humanize = (value: string) => {
   const text = value.replaceAll('_', ' ')
   return text.charAt(0).toUpperCase() + text.slice(1)

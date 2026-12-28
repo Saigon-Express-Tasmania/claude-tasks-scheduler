@@ -47,7 +47,7 @@ Failures fall into seven classes. Only `transient` and `rate_limited` are retrie
 | Worker: heartbeat, log upload | 60 s, 15 s |
 | Dashboard: overview / lists / open task / live log | 20 / 30 / 8 / 5 s |
 
-The dashboard does not poll while it is in the background. Both sides back off to at most five minutes when requests fail. Lists load only the columns they show, logs load only new parts, and cloud logs are shortened and capped, because traffic is the scarcest part of the free plan.
+The dashboard does not poll while it is in the background. Both sides back off to at most five minutes when requests fail. Lists load only the columns they show. **All** in Tasks asks for running tasks and those that need attention in a request of its own, so that they come first on every page without a rule in the database. Logs load only new parts, and cloud logs are shortened and capped, because traffic is the scarcest part of the free plan.
 
 Recurring tasks and log cleanup have no scheduler of their own. Worker requests trigger them, which is enough, since nothing could run without a worker.
 
