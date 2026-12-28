@@ -3,7 +3,7 @@ import { deleteRow, rpc, updateRow } from '@/lib/query'
 import { FINISHED, WAITING } from '@/lib/task-groups'
 import type { Project, QueueOverview, TaskSummary, Template, Worker } from '@/lib/types'
 import type { BulkAction } from './selection'
-import { can } from './task-actions'
+import { can, retryWarning } from './task-actions'
 
 export type TaskItem = Pick<TaskSummary, 'id' | 'title' | 'status'> & Partial<Pick<TaskSummary, 'position' | 'cancel_requested_at'>>
 export type QueueItem = Pick<QueueOverview, 'id' | 'name' | 'status' | 'scheduled_at' | 'total' | 'drafts' | 'pending' | 'running'>
@@ -25,8 +25,10 @@ export const TASK_ACTIONS: BulkAction<TaskItem>[] = [
   tasks({ label: 'Queue', icon: ListPlus, can: (t) => t.status === 'draft', run: (t) => rpc('queue_task', { p_task_id: t.id, p_scheduled_at: null }),
     done: (n) => `Queued ${n}. In a queue they wait for their turn, and until the queue is started.` }),
   tasks({ label: 'Schedule', icon: CalendarClock, schedule: true, can: (t) => can.schedule(t.status), run: (t, at) => rpc('queue_task', { p_task_id: t.id, p_scheduled_at: at }), done: (n) => `Scheduled ${n}` }),
-  tasks({ label: 'Retry', icon: RotateCw, can: (t) => can.retry(t.status), run: (t) => rpc('retry_task', { p_task_id: t.id, p_fresh: false }), done: (n) => `Queued ${n} for another attempt` }),
-  tasks({ label: 'Retry in a new session', icon: RotateCcw, can: (t) => can.retry(t.status), run: (t) => rpc('retry_task', { p_task_id: t.id, p_fresh: true }), done: (n) => `Queued ${n} for another attempt` }),
+  tasks({ label: 'Retry', icon: RotateCw, can: (t) => can.retry(t.status), run: (t) => rpc('retry_task', { p_task_id: t.id, p_fresh: false }), done: (n) => `Queued ${n} for another attempt`,
+    ask: (_, items) => retryWarning(items) }),
+  tasks({ label: 'Retry in a new session', icon: RotateCcw, can: (t) => can.retry(t.status), run: (t) => rpc('retry_task', { p_task_id: t.id, p_fresh: true }), done: (n) => `Queued ${n} for another attempt`,
+    ask: (_, items) => retryWarning(items) }),
   tasks({ label: 'Skip', icon: SkipForward, can: (t) => can.skip(t.status), run: (t) => rpc('skip_task', { p_task_id: t.id }), done: (n) => `Skipped ${n}`,
     ask: (n) => ({ title: `Skip ${n}?`, description: 'Later tasks continue as if these had been completed.' }) }),
   tasks({ label: 'Back to draft', icon: Undo2, can: (t) => can.draft(t.status), run: (t) => rpc('unqueue_task', { p_task_id: t.id }), done: (n) => `Moved ${n} back to drafts` }),

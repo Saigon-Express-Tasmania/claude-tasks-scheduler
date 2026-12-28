@@ -25,6 +25,6 @@ function netlifyFiles(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), netlifyFiles()],
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
-  build: { target: 'es2022', chunkSizeWarningLimit: 800 }, // about 210 kB compressed, cached after the first visit
+  build: { target: 'es2022', chunkSizeWarningLimit: 850 }, // about 240 kB compressed, cached after the first visit
   test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'], globals: false },
 })

@@ -12,7 +12,7 @@ The machine starts the first task at its next check, usually within 30 seconds. 
 
 ## Writing prompts
 
-- **Say what done looks like and how to verify it.** Nobody is there to answer questions.
+- **Say what done looks like and how to verify it.** Claude can [ask you](#questions-from-claude), but then the task stands still until you answer.
 - Everything you type is kept on the device at once. A cloud draft also syncs a few seconds after you stop typing. The line above the prompt always says which of the two has happened. Changes to a task that is already queued are only saved when you press **Save changes**.
 - If the same task was changed on another device, nothing is overwritten. You choose which version to keep.
 - These placeholders are filled in when the task starts: `{{project_name}}`, `{{project_path}}`, `{{task_title}}`, `{{previous_task_result}}`, `{{current_date}}`.
@@ -78,7 +78,7 @@ Retries continue the task's own session. **Retry in a new session** starts over.
 | Waiting to retry | A temporary error or a usage limit. The time of the next attempt is shown. | |
 | Completed | Claude reported success, and the tests passed if there are any | |
 | Failed | Claude or the tests reported a failure | Read the result, then retry, edit or skip |
-| Blocked | Something only you can do: a login, a permission, an answer | Resolve it, then retry |
+| Blocked | Something only you can do: an answer, a permission, a login | [Answer](#questions-from-claude), or resolve it and retry |
 | Interrupted | The computer or worker stopped during the task | Look at the project, then retry or skip |
 | Cancelled, Skipped | Your decision. Tasks after a skipped one continue. | |
 
@@ -93,6 +93,19 @@ update public.tasks set archived_at = null where archived_at > '2026-01-31 18:00
 ```
 
 **Usage limits:** the task waits until the time that Claude Code names, or for the times set in **Settings**. It then continues the same session.
+
+## Questions from Claude
+
+If Claude cannot go on without a decision from you, it finishes what it can, and the task stops as **Blocked**. Its questions appear under **Questions**, and the navigation shows how many are open. You also find them on the task's page, and behind the **Answer** button in every list of tasks. With [Telegram notifications](WORKER_SETUP.md#telegram-notifications-optional) they reach you there too.
+
+- Choose a question to open it. Pick an option, write your own answer, or do both. **What Claude reported** shows the result so far.
+- After the last answer the task goes back in line and its queue continues. Claude gets your answers in the same session.
+- **Not delivered yet** means that no computer has picked the task up since you answered. Until then you can **Change** the answer under **Questions > Answered**.
+- What you typed but did not send is kept on the device.
+- You can still **Retry** or **Skip** the task without an answer. That closes its questions, and after a retry Claude may ask again.
+- An answer does not give Claude more rights. If a tool was denied, change **Permissions** on the task's page first.
+
+If the queue skips failed tasks, it goes on without your answer. The question stays open, and the task runs again once you have answered.
 
 ## Lists of tasks
 

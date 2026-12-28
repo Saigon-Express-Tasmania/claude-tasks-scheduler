@@ -10,7 +10,7 @@ You do this once, in a browser. The free plan is enough. No Edge Functions, Real
 
 ## 2. Create the database
 
-Open **SQL Editor**. Paste and run these eight files, one at a time, in this order. Each must finish without an error before you run the next.
+Open **SQL Editor**. Paste and run these nine files, one at a time, in this order. Each must finish without an error before you run the next.
 
 1. [`20260101000001_schema.sql`](../supabase/migrations/20260101000001_schema.sql): tables and rules
 2. [`20260101000002_security.sql`](../supabase/migrations/20260101000002_security.sql): who may read and change what
@@ -20,6 +20,7 @@ Open **SQL Editor**. Paste and run these eight files, one at a time, in this ord
 6. [`20260101000006_worker_stopped.sql`](../supabase/migrations/20260101000006_worker_stopped.sql): shows a stopped worker as offline at once
 7. [`20260101000007_parallel_queues.sql`](../supabase/migrations/20260101000007_parallel_queues.sql): runs queues of different projects side by side
 8. [`20260101000008_archive_tasks.sql`](../supabase/migrations/20260101000008_archive_tasks.sql): lets you archive finished tasks
+9. [`20260101000009_questions.sql`](../supabase/migrations/20260101000009_questions.sql): lets Claude ask you questions
 
 When you update later, run only the files that are new since your last update, before you deploy the new dashboard.
 

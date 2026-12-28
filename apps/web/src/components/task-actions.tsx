@@ -1,7 +1,7 @@
 import { Ban, CalendarClock, Copy, Ellipsis, FileDown, FilePen, Play, RotateCcw, RotateCw, SkipForward, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { deleteRow, queryClient, rpc, unwrap, useAction } from '@/lib/query'
+import { deleteRow, isAsking, queryClient, rpc, unwrap, useAction } from '@/lib/query'
 import { download, fileName, toMarkdown } from '@/lib/markdown-import'
 import { supabase } from '@/lib/supabase'
 import { ATTENTION, WAITING } from '@/lib/task-groups'
@@ -24,6 +24,15 @@ export const can = {
   draft: (s: TaskStatus) => WAITING.includes(s),
 }
 
+/** Asked before a retry that gives Claude no answer to its questions. */
+export function retryWarning(tasks: readonly { id: string }[]) {
+  const asking = tasks.filter((t) => isAsking(t.id)).length
+  return asking ? {
+    title: 'Retry without an answer?',
+    description: `Claude has asked you something${tasks.length > 1 ? ` in ${asking} of these ${tasks.length} tasks` : ''}. Without an answer it may stop at the same point again.`,
+  } : undefined
+}
+
 export function useTaskActions(task: TaskSummary) {
   const navigate = useNavigate()
   const confirm = useConfirm()
@@ -41,7 +50,10 @@ export function useTaskActions(task: TaskSummary) {
   return {
     pending: [run, queue, retry, skip, cancel, toDraft, duplicate, remove].some((m) => m.isPending),
     queue: (at: string | null) => queue.mutate(at),
-    retry: (fresh = false) => retry.mutate(fresh),
+    async retry(fresh = false) {
+      const warning = retryWarning([task])
+      if (!warning || await confirm({ ...warning, action: 'Retry anyway' })) retry.mutate(fresh)
+    },
     toDraft: () => toDraft.mutate(),
     async run() {
       if (task.queue_id && !await confirm({

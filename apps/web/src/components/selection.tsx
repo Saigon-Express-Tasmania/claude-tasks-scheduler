@@ -23,8 +23,8 @@ export interface BulkAction<T> {
   /** Lower ranks go first. */
   rank?: (item: T) => number
   done: (count: string, at: string | null) => string
-  /** Asked before anything is sent. */
-  ask?: (count: string) => { title: string; description: string }
+  /** Asked before anything is sent, unless there is nothing to ask. */
+  ask?: (count: string, items: T[]) => { title: string; description: string } | undefined
   schedule?: boolean
   destructive?: boolean
   /** Has its own button next to the menu. */
@@ -40,6 +40,7 @@ export const lift = <T, I>(actions: BulkAction<T>[], pick: (item: I) => T | unde
   run: action.run && ((item, at) => action.run!(pick(item)!, at)),
   batch: action.batch && ((items) => action.batch!(items.map((item) => pick(item)!))),
   rank: action.rank && ((item) => action.rank!(pick(item)!)),
+  ask: action.ask && ((count, items) => action.ask!(count, items.map((item) => pick(item)!))),
 }))
 
 /**
@@ -110,7 +111,8 @@ export function SelectionBar<T extends Selectable>({ selection, actions, compact
   const start = async (action: BulkAction<T>, chosen: T[]) => {
     if (action.rank) chosen.sort((a, b) => action.rank!(a) - action.rank!(b))
     if (action.schedule) { setScheduling({ action, items: chosen }); return }
-    if (action.ask && !await confirm({ ...action.ask(plural(chosen.length, action.noun)), action: action.label, destructive: action.destructive })) return
+    const question = action.ask?.(plural(chosen.length, action.noun), chosen)
+    if (question && !await confirm({ ...question, action: action.label, destructive: action.destructive })) return
     work.mutate({ action, items: chosen, at: null })
   }
   const possible = actions.map((action) => ({ action, chosen: items.filter(action.can) })).filter(({ chosen }) => chosen.length)

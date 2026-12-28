@@ -34,7 +34,7 @@ export function useAuth(): AuthState {
 export const useUserId = () => useAuth().session?.user.id ?? ''
 
 export async function signOut() {
-  if (countDrafts() > 0 && !window.confirm('Some prompt changes are saved only on this device. Log out and delete them?')) return
+  if (countDrafts() > 0 && !window.confirm('Some prompt changes or answers are saved only on this device. Log out and delete them?')) return
   clearAllDrafts()
   const { error } = await supabase.auth.signOut({ scope: 'local' })
   if (!error) return

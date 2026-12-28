@@ -57,6 +57,74 @@ def test_judge(events, code, stderr, expected):
     assert judge(parsed(*events), code, stderr).failure_class == expected
 
 
+ASKED = """The build is ready.
+
+```questions
+[{"question": "Which account?", "header": "Account", "multiSelect": true,
+  "options": [{"label": "Studio", "description": "Holds the
+other games"}, {"label": "Personal"}, {"label": "Studio"}]},
+ {"question": "What is the game called?", "options": []}]
+```
+
+**TASK_STATUS: BLOCKED** - The release needs two decisions"""
+QUESTIONS = [
+    {"question": "Which account?", "header": "Account", "multi_select": True,
+     "options": [{"label": "Studio", "description": "Holds the\nother games"}, {"label": "Personal", "description": ""}]},
+    {"question": "What is the game called?", "header": "", "multi_select": False, "options": []},
+]
+
+
+def verdict(text: str):
+    return judge(parsed(INIT, result(text)), 0, "")
+
+
+def in_own_words(text: str) -> list[dict]:
+    return [{"question": text, "header": "", "multi_select": False, "options": []}]
+
+
+def test_questions_are_read_from_the_final_message():
+    found = verdict(ASKED)
+    assert (found.failure_class, found.reason) == ("permission_required", "The release needs two decisions")
+    assert found.questions == QUESTIONS and found.summary == "The build is ready."
+
+
+@pytest.mark.parametrize("text", [
+    ASKED.replace("```questions", "```json"),
+    ASKED.replace("```questions", "~~~~ Questions").replace("```", "~~~~"),
+    ASKED.replace('[{"question": "Which', '{"questions": [{"question": "Which').replace("[]}]", "[]}]}"),
+    ASKED.replace("```\n\n**", "**"),  # the block was never closed
+    ASKED.replace("The build is ready.", "Setup:\n\n```sh\nnpm ci\n```"),
+])
+def test_questions_are_read_despite_small_deviations(text):
+    found = verdict(text)
+    assert found.questions == QUESTIONS and "question" not in found.summary
+
+
+def test_a_question_block_counts_without_the_status_line():
+    found = verdict(ASKED.partition("**TASK_STATUS")[0])
+    assert (found.failure_class, found.reason, found.questions) == ("permission_required", "Which account?", QUESTIONS)
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("Done so far.\n\nTASK_STATUS: BLOCKED - Which account?", "Which account?"),
+    ("```questions\n[{'question': 'Not JSON'}]\n```\nTASK_STATUS: BLOCKED - Which account?", "Which account?"),
+    ('```questions\n[{"text": "x"}, 5, null, {"question": " "}]\n```\nTASK_STATUS: BLOCKED - Which account?', "Which account?"),
+    ("```questions\n" + "[" * 100_000 + "\n```\nTASK_STATUS: BLOCKED - Which account?", "Which account?"),
+    ("TASK_STATUS: BLOCKED", "Claude reported that it needs a decision from you."),
+    ("```questions\nWhich account?\n```", "Claude reported that it needs a decision from you."),
+])
+def test_without_a_readable_block_the_reason_is_the_question(text, reason):
+    found = verdict(text)
+    assert (found.failure_class, found.reason, found.questions) == ("permission_required", reason, in_own_words(reason))
+
+
+def test_only_a_blocked_task_asks():
+    quiz = '```json\n[{"question": "What is the capital of France?", "options": ["Paris", "Rome"]}]\n```'
+    for text in (quiz, f"{quiz}\nTASK_STATUS: COMPLETED", ASKED.replace("BLOCKED", "COMPLETED"), ASKED.replace("BLOCKED", "FAILED")):
+        assert verdict(text).questions == []
+    assert verdict(f"{quiz}\nIt is in the game now.\n\nTASK_STATUS: BLOCKED - Which account?").questions == in_own_words("Which account?")
+
+
 @pytest.mark.parametrize("epoch, text, expected", [
     (1782921600, "", "2026-07-01T16:01"),
     (1782921600000, "", "2026-07-01T16:01"),  # milliseconds
@@ -96,6 +164,24 @@ def test_retry_prompt_mentions_the_earlier_failure():
     failed = job(previous_failure={"class": "transient", "reason": "Overloaded"})
     assert compose_prompt(failed, "/p", True).startswith("Your previous attempt at this task ended early: Overloaded")
     assert "may have left partial changes" in compose_prompt(failed, "/p", False)
+
+
+def test_prompt_carries_the_answers():
+    answers = [{"question": "Which account?", "choices": ["Studio"], "answer": "", "attempt_number": 1},
+               {"question": "Which languages?", "choices": ["English", "German"], "answer": "French {{task_title}} later", "attempt_number": 2},
+               {"question": "What is it called?", "choices": [], "answer": "Sky Hopper", "attempt_number": 2}]
+    asked = job(attempt_number=3, answers=answers, previous_failure={"class": "permission_required", "reason": "It needs decisions"})
+    listed = ("Question: Which account?\nAnswer: Studio\n\n"
+              "Question: Which languages?\nAnswer: English; German\nThe owner added: French {{task_title}} later\n\n"
+              "Question: What is it called?\nAnswer: Sky Hopper\n\n# Final status")
+    resumed, fresh = compose_prompt(asked, "/p", True), compose_prompt(asked, "/p", False)
+    assert resumed.startswith("You stopped this task to ask the owner something") and "ended early" not in resumed
+    assert fresh.startswith("An earlier attempt at this task did not finish (It needs decisions)")
+    assert listed in resumed and listed in fresh
+    # A later interruption is announced as such, and the answers still come along.
+    interrupted = compose_prompt(asked | {"attempt_number": 4}, "/p", True)
+    assert interrupted.startswith("Your previous attempt at this task ended early") and listed in interrupted
+    assert "# Answers from the owner" not in compose_prompt(job(attempt_number=2, answers=[]), "/p", True)
 
 
 @pytest.mark.parametrize("secret", [

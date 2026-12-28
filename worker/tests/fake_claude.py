@@ -33,6 +33,14 @@ HELP = """Usage: claude [options]
 """
 
 
+QUESTIONS = """[{"question": "Which store account should the game be published with?", "header": "Store account", "multiSelect": false,
+  "options": [{"label": "Studio", "description": "Holds the other games. Its review takes about two days."},
+              {"label": "Personal", "description": "Online at once, but separate from the other games."}]},
+ {"question": "Which languages should the store page have?", "header": "Languages", "multiSelect": true,
+  "options": [{"label": "English"}, {"label": "German"}, {"label": "Vietnamese"}]},
+ {"question": "What is the support address for players?", "options": []}]"""
+
+
 def parse(args):
     options, i = {}, 0
     while i < len(args):
@@ -123,6 +131,12 @@ def main():
         finish("API Error: Overloaded", 1, is_error=True, api_error_status=529)
     elif name == "blocked":
         finish("I prepared everything.\n\nTASK_STATUS: BLOCKED - Which store account should be used?")
+    elif name == "ask":
+        _, answered, answers = prompt.partition("# Answers from the owner\n")
+        if answered:
+            finish(f"Continued with the answers.\n{answers.partition(chr(10) + '# ')[0]}\n\nTASK_STATUS: COMPLETED")
+        finish(f"The release package is built and tested.\n\n```questions\n{argument or QUESTIONS}\n```\n\n"
+               "TASK_STATUS: BLOCKED - The release needs three decisions")
     elif name == "failed":
         finish("It does not build.\n\n**TASK_STATUS: FAILED - The build is broken**")
     elif name == "max_turns":

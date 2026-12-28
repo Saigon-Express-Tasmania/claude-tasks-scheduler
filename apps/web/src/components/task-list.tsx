@@ -1,16 +1,18 @@
 import type { ComponentProps, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { FAILURE_LABELS, formatDateTime, formatDuration } from '@/lib/format'
-import { useProjects, useQueueNames, useTimezone } from '@/lib/query'
+import { useOpenQuestions, useProjects, useQueueNames, useTimezone } from '@/lib/query'
 import { ATTENTION, WAITING } from '@/lib/task-groups'
 import type { TaskSummary } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
 import { cn } from '@/lib/utils'
 import { Card } from './common'
+import { useAnswer } from './questions'
 import { SelectBox, type Selection } from './selection'
 import { TaskBadge } from './status'
 import { TaskMenu } from './task-actions'
 import { TaskSettingCells } from './task-fields'
+import { Button } from './ui/button'
 
 /**
  * The one list of tasks, used on every page. With enough room it is a table,
@@ -51,6 +53,8 @@ export function TaskRow({ task, leading, time, showPlace = true, className, ...p
   const zone = useTimezone()
   const project = useProjects().data?.find((p) => p.id === task.project_id)
   const queue = useQueueNames().data?.find((q) => q.id === task.queue_id)
+  const questions = useOpenQuestions().data?.filter((q) => q.task_id === task.id) ?? []
+  const answer = useAnswer()
   const [label, at] = when(task)
   const facts = [
     task.status === 'running' && task.started_at && <Elapsed key="elapsed" since={task.started_at} />,
@@ -72,7 +76,12 @@ export function TaskRow({ task, leading, time, showPlace = true, className, ...p
         <Link to={`/tasks/${task.id}`} className="truncate font-medium after:absolute after:inset-0">{time && <span className="mr-2 font-normal text-muted-foreground tabular">{time} </span>}{task.title}</Link>
         {about && <span className="truncate text-xs text-muted-foreground">{about}</span>}
         {task.status === 'running' && task.progress && <span className="truncate font-mono text-xs text-muted-foreground"><span className="text-running">▸</span> {task.progress}</span>}
-        {problem && <span className="truncate text-xs" title={problem}>{problem}</span>}
+        {questions.length > 0 ? (
+          <span className="mt-0.5 flex items-center gap-2 text-xs">
+            <Button size="sm" variant="outline" className="relative z-1" onClick={() => answer(questions[0])}>Answer</Button>
+            <span className="truncate" title={questions[0].question}>{questions.length > 1 && `${questions.length} questions: `}{questions[0].question}</span>
+          </span>
+        ) : problem && <span className="truncate text-xs" title={problem}>{problem}</span>}
       </div>
       <div className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-x-4 gap-y-2 pr-2.5 pb-1.5 text-xs @4xl:contents">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 @4xl:text-xs">

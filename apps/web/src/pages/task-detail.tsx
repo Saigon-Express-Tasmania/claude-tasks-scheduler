@@ -1,8 +1,9 @@
-import { Ban, FilePen, Pencil, Play, RotateCw, SkipForward } from 'lucide-react'
+import { Ban, FilePen, MessageCircleQuestionMark, Pencil, Play, RotateCw, SkipForward } from 'lucide-react'
 import { type ReactNode, Suspense, lazy, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Empty, Facts, Loaded, Loading, Notice, Page, Section, TITLE } from '@/components/common'
 import { LogViewer } from '@/components/log-viewer'
+import { QuestionList, QuestionRows, useAnswer } from '@/components/questions'
 import { PROFILES } from '@/components/settings-fields'
 import { TaskBadge } from '@/components/status'
 import { TaskMenu, can, useTaskActions } from '@/components/task-actions'
@@ -12,7 +13,7 @@ import { Field, Input, Select, SwitchField } from '@/components/ui/form'
 import { Tabs } from '@/components/ui/tabs'
 import { FAILURE_LABELS, formatDateTime, formatDuration, humanize, parseTags } from '@/lib/format'
 import { fileName } from '@/lib/markdown-import'
-import { rpc, useAction, useAttempts, useCancelCommand, useProjects, useQueues, useTask, useTimezone, useWorkers } from '@/lib/query'
+import { rpc, useAction, useAttempts, useCancelCommand, useProjects, useQueues, useTask, useTaskQuestions, useTimezone, useWorkers } from '@/lib/query'
 import type { Attempt, PermissionProfile, Project, Task } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
 import { useConfirm } from '@/components/confirm'
@@ -41,10 +42,13 @@ function Detail({ task }: { task: Task }) {
   const queue = useQueues().data?.find((q) => q.id === task.queue_id)
   const worker = useWorkers().data?.find((w) => w.id === project?.worker_id)
   const attempts = useAttempts(task.id, `${task.attempt_count}-${task.status}`).data ?? []
+  const questions = useTaskQuestions(task.id, `${task.attempt_count}-${task.status}`).data ?? []
+  const open = questions.filter((q) => q.status === 'open')
+  const answer = useAnswer()
   const [chosen, setChosen] = useState<string | null>(null)
   const attempt = attempts.find((a) => a.id === chosen) ?? attempts[0]
   const running = task.status === 'running'
-  const [tab, setTab] = useState<'log' | 'result' | 'prompt' | 'changes'>(task.status === 'completed' ? 'result' : task.attempt_count ? 'log' : 'prompt')
+  const [tab, setTab] = useState<'log' | 'result' | 'prompt' | 'changes' | 'questions'>(task.status === 'completed' ? 'result' : task.attempt_count ? 'log' : 'prompt')
   const keep = useTaskField(task, 'keep_logs')
   const editable = can.edit(task.status)
 
@@ -59,7 +63,9 @@ function Detail({ task }: { task: Task }) {
       actions={<>
         {editable && <Button variant="outline" asChild><Link to={`/tasks/${task.id}/edit`}><FilePen />Edit</Link></Button>}
         {['failed', 'blocked', 'interrupted'].includes(task.status) && <Button variant="outline" disabled={actions.pending} onClick={actions.skip}><SkipForward />Skip</Button>}
-        {['failed', 'blocked', 'interrupted', 'cancelled', 'skipped'].includes(task.status) && <Button disabled={actions.pending} onClick={() => actions.retry()}><RotateCw />Retry</Button>}
+        {/* Without an answer, a retry stays possible in the menu. */}
+        {open.length > 0 ? <Button onClick={() => answer(open[0])}><MessageCircleQuestionMark />Answer</Button>
+          : ['failed', 'blocked', 'interrupted', 'cancelled', 'skipped'].includes(task.status) && <Button disabled={actions.pending} onClick={() => actions.retry()}><RotateCw />Retry</Button>}
         {can.run(task.status) && <Button disabled={actions.pending} onClick={actions.run}><Play />Run now</Button>}
         {running && !task.cancel_requested_at && <Button variant="destructive" disabled={actions.pending} onClick={actions.cancel}><Ban />Stop task</Button>}
         <TaskMenu task={task} onDeleted={() => navigate('/tasks')} />
@@ -67,7 +73,14 @@ function Detail({ task }: { task: Task }) {
       <WaitReasons task={task} />
       <CancelProgress task={task} />
       <LostContact task={task} attempt={attempts.find((a) => a.id === task.current_attempt_id)} now={now} />
-      {task.failure_reason && !running && (
+      {open.length > 0 ? (
+        <Notice tone="hold">
+          <p className="font-medium">{open.length === 1 ? 'Claude has a question' : `Claude has ${open.length} questions`}</p>
+          {task.failure_reason !== open[0].question && <p className="mt-0.5 whitespace-pre-wrap text-muted-foreground">{task.failure_reason}</p>}
+          <p className="mt-0.5 text-muted-foreground">The task continues in the same Claude session after your {open.length > 1 && 'last '}answer.</p>
+          <div className="mt-2.5 rounded-lg border bg-card"><QuestionRows questions={open} /></div>
+        </Notice>
+      ) : task.failure_reason && !running && (
         <Notice tone={task.status === 'failed' ? 'bad' : task.status === 'retry_wait' || task.status === 'skipped' ? 'waiting' : 'hold'}>
           <p className="font-medium">{task.failure_class ? FAILURE_LABELS[task.failure_class] : 'Not completed'}</p>
           <p className="mt-0.5 whitespace-pre-wrap text-muted-foreground">{task.failure_reason}</p>
@@ -99,14 +112,16 @@ function Detail({ task }: { task: Task }) {
 
       <div className="flex flex-wrap items-end justify-between gap-2">
         <Tabs label="Task details" value={tab} onChange={setTab} className="flex-1" items={[
-          { value: 'log', label: 'Log' }, { value: 'result', label: 'Result' }, { value: 'changes', label: 'Changes and tests' }, { value: 'prompt', label: 'Prompt' }]} />
-        {attempts.length > 1 && tab !== 'prompt' && (
+          { value: 'log', label: 'Log' }, { value: 'result', label: 'Result' }, { value: 'changes', label: 'Changes and tests' },
+          ...(questions.length ? [{ value: 'questions' as const, label: 'Questions' }] : []), { value: 'prompt', label: 'Prompt' }]} />
+        {attempts.length > 1 && tab !== 'prompt' && tab !== 'questions' && (
           <Select className="w-auto" aria-label="Attempt" value={attempt?.id} onChange={(e) => setChosen(e.target.value)}>
             {attempts.map((a) => <option key={a.id} value={a.id}>Attempt {a.attempt_number}: {a.failure_class ? FAILURE_LABELS[a.failure_class] : humanize(a.status)}</option>)}
           </Select>
         )}
       </div>
       {tab === 'prompt' && (task.prompt ? <Rendered text={task.prompt} /> : <Empty title="The prompt is empty" />)}
+      {tab === 'questions' && <QuestionList questions={questions} showTask={false} />}
       {tab === 'result' && <Result task={task} />}
       {tab === 'changes' && <Changes attempt={attempt} />}
       {tab === 'log' && (attempt

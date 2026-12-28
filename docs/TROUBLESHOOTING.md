@@ -38,7 +38,8 @@ A machine counts as offline as soon as its worker is stopped, or three minutes a
 | Symptom | Fix |
 | --- | --- |
 | Blocked: "Claude Code needs a new login" | On the computer: `claude auth login`. Then **Resume** the machine and **Retry** the task. |
-| Blocked: "Needs your permission or answer" | The reason names what was missing. Answer it in the prompt, or extend `restricted_tools`, or choose another profile. |
+| Blocked: "Needs your permission or answer" | The reason names what was missing. If it is a question, choose **Answer**. If a tool was denied, an answer does not unlock it: extend `restricted_tools` or choose another profile, then **Retry**. |
+| Claude asks something, but there is no **Answer** button | The task stopped before the worker was [updated](WORKER_SETUP.md#everyday-commands). Update it, then **Retry**. |
 | Blocked: the directory is not in the allowlist | `claude-scheduler-worker add-project PATH`, restart the service, then **Retry** |
 | Blocked: the test command is not in the allowlist | Add exactly the same command to `test_commands` of that project in `config.toml`, restart the service, then **Retry** |
 | Failed: "Tests failed", although Claude reported success | Working as intended. The output is under **Changes and tests**. |

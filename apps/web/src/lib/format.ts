@@ -102,7 +102,7 @@ export const FAILURE_LABELS: Record<FailureClass, string> = {
 export const PAUSE_REASONS: Record<string, string> = {
   manual: 'Paused by you', task_failed: 'Stopped after a failed task', review: 'Waiting for your review',
   recovery: 'A task was interrupted and needs inspection', usage_limit: 'Claude usage limit reached',
-  authentication_required: 'Claude Code needs a new login on the machine', permission_required: 'A task needs your permission',
+  authentication_required: 'Claude Code needs a new login on the machine', permission_required: 'A task needs your permission or answer',
   task_cancelled: 'Paused because you cancelled a task',
 }
 

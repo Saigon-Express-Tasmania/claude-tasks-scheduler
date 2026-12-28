@@ -1,4 +1,4 @@
-/** Unsaved editor text, kept only in this browser. */
+/** Unsaved text, kept only in this browser. */
 export interface LocalDraft<T> { values: T; savedAt: number; baseUpdatedAt: string | null }
 
 const PREFIX = 'scheduler:draft:'
@@ -22,6 +22,13 @@ export function loadDraft<T>(userId: string, id: string): LocalDraft<T> | null {
 }
 
 export const clearDraft = (userId: string, id: string) => localStorage.removeItem(keyFor(userId, id))
+
+export const answerDraft = (questionId: string) => `answer:${questionId}`
+/** Forgets what was typed for questions that no longer wait, for example because they were answered on another device. */
+export const pruneAnswerDrafts = (userId: string, openQuestions: readonly string[]) => {
+  const open = openQuestions.map((id) => keyFor(userId, answerDraft(id)))
+  draftKeys().filter((key) => key.startsWith(keyFor(userId, answerDraft(''))) && !open.includes(key)).forEach((key) => localStorage.removeItem(key))
+}
 
 const draftKeys = () => Object.keys(localStorage).filter((key) => key.startsWith(PREFIX))
 export const countDrafts = () => draftKeys().length

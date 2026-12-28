@@ -138,11 +138,25 @@ class ClaudeCli:
 VARIABLE = re.compile(r"\{\{\s*(project_name|project_path|task_title|previous_task_result|current_date)\s*\}\}")
 STATUS_LINE = re.compile(r"^[\s*_`>#-]*TASK_STATUS\s*:\s*[*_`]*\s*(COMPLETED|BLOCKED|FAILED)\b[*_`]*[\s:—–-]*(.*?)[*_`]*\s*$", re.I | re.M)
 
+# Claude Code's own AskUserQuestion tool is missing in runs without a person at
+# the terminal, so questions travel in the final message, in that tool's format.
 STATUS_INSTRUCTIONS = """End your final message with exactly one of these lines:
 TASK_STATUS: COMPLETED
 TASK_STATUS: BLOCKED - <what only the owner can decide or authorize>
 TASK_STATUS: FAILED - <what does not work>
-Report COMPLETED only when the work is done and verified."""
+Report COMPLETED only when the work is done and verified.
+
+Nobody can answer while you work, but the owner can afterwards. If you cannot go on without a decision or information that only the owner has, first finish everything that does not depend on it. Then end with BLOCKED and put your questions directly above that line, in this form:
+
+```questions
+[{"question": "Which store account should the game be published with?", "header": "Store account", "multiSelect": false,
+  "options": [{"label": "Studio", "description": "Holds the other games"}, {"label": "Personal", "description": "Needs no review"}]}]
+```
+
+- Ask at most 4 questions. The owner reads them on a phone, so each one must be clear without your report.
+- Offer 2 to 4 options with the one you recommend first, or [] if there is nothing to choose from. The owner can also answer in their own words.
+- You will continue in this session with the answers.
+- An answer cannot unlock a tool that was denied. In that case name the tool and what it is for in the BLOCKED line, so that the owner can change the task's permissions."""
 
 
 def render_variables(text: str, job: dict, project_path: str) -> str:
@@ -159,11 +173,21 @@ def render_variables(text: str, job: dict, project_path: str) -> str:
     return VARIABLE.sub(lambda match: values[match.group(1)], text)
 
 
+def render_answer(item: dict) -> str:
+    chosen, own_words = "; ".join(item["choices"]), item["answer"]
+    text = f"Question: {item['question']}\nAnswer: {chosen or own_words}"
+    return f"{text}\nThe owner added: {own_words}" if chosen and own_words else text
+
+
 def compose_prompt(job: dict, project_path: str, resuming_own_attempt: bool) -> str:
     prompt = render_variables(job["prompt"], job, project_path)
-    failure = job.get("previous_failure")
+    failure, answers = job.get("previous_failure"), job.get("answers") or []
     parts = []
-    if resuming_own_attempt:
+    if resuming_own_attempt and answers and answers[-1]["attempt_number"] == job["attempt_number"] - 1:
+        parts.append("You stopped this task to ask the owner something. The answers are below. Continue the task with them. "
+                     "First inspect the current state of the project, because it may have changed since then. "
+                     "Do not repeat finished steps.\n\nThe task, for reference:")
+    elif resuming_own_attempt:
         parts.append("Your previous attempt at this task ended early"
                      + (f": {failure['reason']}" if failure and failure.get("reason") else ".")
                      + "\nContinue it. First inspect the current state of the project, because some of the work may already be done. "
@@ -172,6 +196,9 @@ def compose_prompt(job: dict, project_path: str, resuming_own_attempt: bool) -> 
         parts.append(f"An earlier attempt at this task did not finish ({failure.get('reason') or failure.get('class')}). "
                      "It may have left partial changes. Inspect the project before you start.")
     parts.append(prompt)
+    if answers:
+        parts.append("# Answers from the owner\n\nThese questions came up in earlier attempts at this task.\n\n"
+                     + "\n\n".join(render_answer(item) for item in answers))
     if job.get("global_instructions", "").strip():
         parts.append("# Standing instructions\n\n" + render_variables(job["global_instructions"], job, project_path).strip())
     if job.get("project_instructions", "").strip():
@@ -284,6 +311,50 @@ class StreamParser:
                             f"{round((event.get('duration_ms') or 0) / 1000)} s")]
 
 
+# --- Questions ----------------------------------------------------------------------
+
+FENCED = re.compile(r"^[ \t]*(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n(.*?)(?:^[ \t]*\1[ \t]*$|\Z)", re.S | re.M)
+LENIENT_JSON = json.JSONDecoder(strict=False)  # accepts line breaks inside strings
+
+
+def _text(value: object, limit: int) -> str:
+    return value.strip()[:limit] if isinstance(value, str) else ""
+
+
+def read_questions(block: str) -> list[dict]:
+    """The questions in one JSON block, in the shape and size the database keeps."""
+    start = re.search(r"[\[{]", block)
+    try:
+        data = LENIENT_JSON.raw_decode(block, start.start())[0] if start else []
+    except (ValueError, RecursionError):
+        return []
+    if isinstance(data, dict):
+        data = data.get("questions", [data])
+    found = []
+    for item in data if isinstance(data, list) else []:
+        if not isinstance(item, dict) or not (question := _text(item.get("question"), 2000)):
+            continue
+        options: dict[str, str] = {}
+        for option in item["options"] if isinstance(item.get("options"), list) else []:
+            option = option if isinstance(option, dict) else {"label": option}
+            if label := _text(option.get("label"), 200):
+                options.setdefault(label, _text(option.get("description"), 500))
+        found.append({"question": question, "header": _text(item.get("header"), 60),
+                      "multi_select": True in (item.get("multiSelect"), item.get("multi_select")),
+                      "options": [{"label": label, "description": text} for label, text in list(options.items())[:12]]})
+    return found[:10]
+
+
+def find_questions(text: str) -> tuple[list[dict], str]:
+    """What Claude asks in its final message, and the message without that block.
+    Other JSON in a report, such as quiz data of a game, is not a question."""
+    for block in reversed(list(FENCED.finditer(text))):
+        asked = block.group(2).lower() == "questions" or STATUS_LINE.match(text[block.end():].lstrip())
+        if asked and (questions := read_questions(block.group(3))):
+            return questions, text[:block.start()] + text[block.end():]
+    return [], text
+
+
 # --- Outcome ----------------------------------------------------------------------
 
 @dataclass
@@ -292,6 +363,7 @@ class Verdict:
     reason: str = ""
     summary: str = ""
     retry_at: datetime | None = None
+    questions: list[dict] = field(default_factory=list)  # only what Claude itself asks
 
 
 USAGE_LIMIT = re.compile(r"(usage|session|weekly|5-hour|five-hour|opus|sonnet|fable|haiku|rate)[ -]limit (reached|exceeded)|"
@@ -319,8 +391,12 @@ def judge(parser: StreamParser, exit_code: int | None, stderr: str) -> Verdict:
     if result and result.get("subtype") == "success" and not result.get("is_error"):
         markers = STATUS_LINE.findall(text)
         status, detail = (markers[-1][0].upper(), markers[-1][1].strip()) if markers else ("COMPLETED", "")
-        if status == "BLOCKED":
-            return Verdict("permission_required", detail or "Claude reported that it needs a decision from you.", summary)
+        if status == "BLOCKED" or not markers and any(block.group(2).lower() == "questions" for block in FENCED.finditer(text)):
+            questions, report = find_questions(text)
+            reason = detail or (questions[0]["question"] if questions else "Claude reported that it needs a decision from you.")
+            # Without a readable block the reason itself is the question.
+            questions = questions or [{"question": reason[:2000], "header": "", "multi_select": False, "options": []}]
+            return Verdict("permission_required", reason, STATUS_LINE.sub("", report).strip(), questions=questions)
         if status == "FAILED":
             return Verdict("permanent", detail or "Claude reported that the task failed.", summary)
         return Verdict(None, "", summary)

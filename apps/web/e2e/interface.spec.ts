@@ -320,38 +320,56 @@ async function seed(owner: Account, machine: Machine) {
   const night = await make('Night run', { window_start: '22:00', window_end: '07:00' })
   for (const title of ['Optimise textures', 'Translate menus', 'Tidy scenes']) await addTask(owner, project, title, title, { queue_id: night })
   await rpc('start_queue', { p_queue_id: night, p_scheduled_at: new Date(Date.now() + 20 * 3600_000).toISOString() })
+  const file = 'assets/third_party/licenses/attribution_overview_for_all_platforms_and_storefronts.generated.json'
+  const asking = await addTask(owner, project, 'Publish the game', `FAKE: ask ${JSON.stringify([
+    { question: `May ${file} be replaced, although two of the credited authors asked to be named differently?`, header: 'Licence file', options: [
+      { label: `Replace ${file}`, description: `Keeps a copy as ${file}.backup next to it.` }, { label: 'Keep it' }] },
+    { question: 'Which address should the imprint name?', options: [] }])}`)
+  await rpc('run_task_now', { p_task_id: asking })
+  await expect.poll(async () => (await sql('select status from public.tasks where id = $1', asking))[0].status).toBe('blocked')
+  const [{ id: question }] = await sql('select id from public.task_questions where task_id = $1 and position = 2', asking)
+  await rpc('answer_question', { p_question_id: question, p_answer: `The one in ${file}, but without the telephone number.` })
   const live = await addTask(owner, project, 'Generate level previews', 'FAKE: stream 200')
   await rpc('run_task_now', { p_task_id: live })
   await expect.poll(async () => (await sql('select status from public.tasks where id = $1', live))[0].status).toBe('running')
   await sql(`insert into public.prompt_templates (owner_id, name, prompt, project_id, recurrence_enabled, recurrence_kind, recurrence_time, recurrence_weekdays)
     values ($1, 'Weekly review', 'Review the week.', $2, true, 'weekly', '08:00', '{1,5}')`, owner.id, project)
-  return { project, worker, sprint, failed, live }
+  return { project, worker, sprint, failed, asking, live }
 }
 
 test('every page fits a phone and a desktop', async ({ page, owner, machine, browser, baseURL }) => {
   test.setTimeout(120_000)
   const ids = await seed(owner, machine)
-  const paths = ['/', '/projects', `/projects/${ids.project}`, '/queues', `/queues/${ids.sprint}`, '/tasks', `/tasks/${ids.failed}`, `/tasks/${ids.live}`,
-    '/tasks/new', '/schedule', '/machines', `/machines/${ids.worker}`, '/templates', '/templates/new', '/history', '/history?view=activity', '/settings']
+  const paths = ['/', '/projects', `/projects/${ids.project}`, '/queues', `/queues/${ids.sprint}`, '/tasks', `/tasks/${ids.failed}`, `/tasks/${ids.live}`, `/tasks/${ids.asking}`,
+    '/tasks/new', '/questions', '/questions?view=answered', '/schedule', '/machines', `/machines/${ids.worker}`, '/templates', '/templates/new', '/history', '/history?view=activity', '/settings']
   const phone = await (await browser.newContext({ ...devices['Pixel 7'], defaultBrowserType: undefined, baseURL, locale: 'en-GB', timezoneId: 'Europe/Berlin' } as object)).newPage()
   const wide: string[] = []
   await Promise.all([['phone', phone], ['desktop', page]].map(async ([name, target]) => {
     const view = target as Page
-    await login(view, owner)
-    for (const path of paths) {
-      await view.goto(path)
-      await expect(view.getByRole('heading', { level: 1 })).toBeVisible()
-      await expect(view.getByText('Loading', { exact: true })).toHaveCount(0)
+    const check = async (path: string, place: number) => {
       await view.waitForTimeout(250)
       // clientWidth, because a phone zooms out and enlarges innerWidth when something is too wide.
-      wide.push(...(await view.evaluate(() => [document.documentElement, ...document.querySelectorAll('main *')]
+      wide.push(...(await view.evaluate(() => [document.documentElement, ...document.querySelectorAll('main *, nav *, [role=dialog] *')]
         .filter((el) => el.scrollWidth > el.clientWidth + 1 && (el === document.documentElement || (el.clientWidth > 0 && getComputedStyle(el).overflowX === 'visible' && getComputedStyle(el).display !== 'inline')))
         .map((el) => `${el.tagName} ${el.textContent?.slice(0, 50)} by ${el.scrollWidth - el.clientWidth}px`))).map((found) => `${name} ${path}: ${found}`))
       const unnamed = await view.evaluate(() => [...document.querySelectorAll('button, a, input, select, textarea')].filter((el) =>
         !(el.textContent?.trim() || el.getAttribute('aria-label') || (el as HTMLInputElement).labels?.length)).map((el) => el.outerHTML.slice(0, 120)))
       expect(unnamed, path).toEqual([])
-      if (process.env.SCREENSHOTS) await view.screenshot({ path: `${process.env.SCREENSHOTS}/${name}${path.replaceAll(/[^a-z]+/g, '-').slice(0, 24)}-${paths.indexOf(path)}.png`, fullPage: true })
+      if (process.env.SCREENSHOTS) await view.screenshot({ path: `${process.env.SCREENSHOTS}/${name}${path.replaceAll(/[^a-z]+/g, '-').slice(0, 24)}-${place}.png`, fullPage: true })
     }
+    await login(view, owner)
+    for (const [i, path] of paths.entries()) {
+      await view.goto(path)
+      await expect(view.getByRole('heading', { level: 1 })).toBeVisible()
+      await expect(view.getByText('Loading', { exact: true })).toHaveCount(0)
+      await check(path, i)
+    }
+    // The popup with long texts, and the smallest phone.
+    if (view === phone) await view.setViewportSize({ width: 320, height: 568 })
+    await view.goto('/questions')
+    await view.getByRole('button', { name: /Answer$/ }).click()
+    await expect(view.getByRole('dialog').getByRole('radio')).toHaveCount(3)
+    await check('/popup', paths.length)
   }))
   expect(wide).toEqual([])
   await phone.context().close()

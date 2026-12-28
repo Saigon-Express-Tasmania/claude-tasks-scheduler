@@ -18,6 +18,7 @@ Your computers make outgoing connections only. There is no server to run, no ope
 - Recurring prompts, quiet hours, dependencies, and retries that continue the same Claude session
 - Waiting and resuming by itself when your Claude usage limit is reached
 - Pause, resume, stop, retry and skip from anywhere, with an honest display of what the computer has confirmed
+- Questions from Claude that you answer with a tap or in your own words, after which the task continues in the same session
 - Live logs, results, test outcomes and Git changes for every attempt
 - Recovery after lost connections, crashes and reboots without running a task twice
 

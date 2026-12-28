@@ -344,6 +344,14 @@ class Run:
             kind = "fail"
             payload |= {"failure_class": verdict.failure_class, "failure_reason": redact(verdict.reason)[:4000],
                         "retry_at": verdict.retry_at.isoformat() if verdict.retry_at else None}
-            self.log.write(IMPORTANT, f"Task not completed ({verdict.failure_class}): {verdict.reason}")
+            if verdict.questions:
+                payload["questions"] = [
+                    {**q, "question": redact(q["question"]), "header": redact(q["header"]),
+                     "options": [{key: redact(text) for key, text in option.items()} for option in q["options"]]}
+                    for q in verdict.questions]
+                for question in verdict.questions:
+                    self.log.write(IMPORTANT, f"Question for the owner: {question['question']}")
+            else:
+                self.log.write(IMPORTANT, f"Task not completed ({verdict.failure_class}): {verdict.reason}")
         self.log.close()
         self.store.finish(self.attempt_id, kind, payload)

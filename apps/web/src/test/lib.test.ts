@@ -2,11 +2,12 @@ import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EFFORTS, MODELS, MODEL_NAME } from '@/components/settings-fields'
-import { can } from '@/components/task-actions'
-import { clearAllDrafts, countDrafts, loadDraft, saveDraft } from '@/lib/drafts'
+import { can, retryWarning } from '@/components/task-actions'
+import { answerDraft, clearAllDrafts, countDrafts, loadDraft, pruneAnswerDrafts, saveDraft } from '@/lib/drafts'
 import { describeWait, formatDateTime, formatDuration, isOnline, localizeLogLine, utcToZoned, zonedToUtc } from '@/lib/format'
 import { fileName, parseMarkdownFile, parseMarkdownFiles, toMarkdown } from '@/lib/markdown-import'
 import { POLLING_DEFAULTS, pollingInterval } from '@/lib/polling'
+import { queryClient } from '@/lib/query'
 import { ATTENTION, FINISHED, URGENT, WAITING, urgentFirst } from '@/lib/task-groups'
 import { TASK_STATUSES, type TaskStatus } from '@/lib/types'
 
@@ -98,6 +99,13 @@ describe('local drafts', () => {
     expect(countDrafts()).toBe(0)
     expect(localStorage.getItem('other')).toBe('1')
   })
+  it('forgets answers to questions that no longer wait, and nothing else', () => {
+    for (const id of ['new', answerDraft('open'), answerDraft('gone')]) saveDraft('user-a', id, id, null)
+    saveDraft('user-b', answerDraft('gone'), 'b', null)
+    pruneAnswerDrafts('user-a', ['open', 'other'])
+    expect(loadDraft('user-a', answerDraft('gone'))).toBeNull()
+    expect(countDrafts()).toBe(3)
+  })
   it('survives damaged or full storage', () => {
     localStorage.setItem('scheduler:draft:u:new', '{broken')
     expect(loadDraft('u', 'new')).toBeNull()
@@ -118,6 +126,15 @@ describe('polling', () => {
 })
 
 describe('task state', () => {
+  it('warns before a retry that leaves questions unanswered', () => {
+    const tasks = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    expect(retryWarning(tasks)).toBeUndefined() // nothing loaded yet
+    queryClient.setQueryData(['questions', 'open'], [{ task_id: 'b' }, { task_id: 'b' }, { task_id: 'z' }])
+    expect(retryWarning([{ id: 'a' }])).toBeUndefined()
+    expect(retryWarning([{ id: 'b' }])?.description).toMatch(/^Claude has asked you something\. /)
+    expect(retryWarning(tasks)?.description).toMatch(/ in 1 of these 3 tasks\. /)
+    queryClient.clear()
+  })
   it('offers only actions that make sense', () => {
     const allowed = (status: TaskStatus) => Object.entries(can).filter(([, test]) => test(status)).map(([name]) => name).sort()
     expect(allowed('running')).toEqual(['cancel'])

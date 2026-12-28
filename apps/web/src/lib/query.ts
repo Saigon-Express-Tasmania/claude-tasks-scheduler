@@ -5,7 +5,7 @@ import { pollingInterval } from './polling'
 import { supabase } from './supabase'
 import { URGENT, urgentFirst } from './task-groups'
 import { TASK_STATUSES } from './types'
-import type { Attempt, AuditLog, Overview, PollingSettings, Project, QueueOverview, Settings, Task, TaskStatus, TaskSummary, Template,
+import type { Attempt, AuditLog, Overview, PollingSettings, Project, Question, QueueOverview, Settings, Task, TaskStatus, TaskSummary, Template,
   WaitReason, Worker, WorkerCommand } from './types'
 
 // --- Synchronisation state shown in the header -------------------------------
@@ -84,6 +84,8 @@ const SETTINGS_COLUMNS = 'permission_profile,timeout_minutes,max_turns,max_attem
 const TASK_COLUMNS = `${SUMMARY_COLUMNS},${SETTINGS_COLUMNS},prompt,current_attempt_id,claude_session_id,result_summary,keep_logs,updated_at`
 const TEMPLATE_COLUMNS = 'id,name,description,prompt,category,tags,model,effort,permission_profile,recurrence_enabled,recurrence_kind,'
   + 'recurrence_interval_hours,recurrence_time,recurrence_weekdays,project_id,queue_id,next_run_at'
+const QUESTION_COLUMNS = 'id,task_id,attempt_number,position,header,question,options,multi_select,status,choices,answer,created_at,answered_at,'
+  + 'task_title,task_status,project_name,queue_id,queue_name,total,continued_at'
 const ATTEMPT_COLUMNS = 'id,task_id,worker_id,attempt_number,status,model,effort,permission_profile,claude_session_id,exit_code,duration_ms,'
   + 'num_turns,cost_usd,failure_class,failure_reason,git_info,test_result,lease_expires_at,started_at,finished_at'
 
@@ -205,6 +207,32 @@ export const useAttempts = (taskId: string, revision: string) => useQuery({
   queryKey: ['attempts', taskId, revision], placeholderData: keepPreviousData, staleTime: RARELY_CHANGES, refetchOnWindowFocus: true,
   queryFn: () => unwrap<Attempt[]>(supabase.from('task_attempts').select(ATTEMPT_COLUMNS).eq('task_id', taskId)
     .order('attempt_number', { ascending: false }).limit(20)),
+})
+
+/** What Claude waits for, the latest first. The navigation, all lists of tasks and the Questions page share this one request. */
+export const useOpenQuestions = () => useQuery({
+  queryKey: ['questions', 'open'], refetchInterval: usePolling('overview'),
+  queryFn: () => unwrap<Question[]>(supabase.from('question_overview').select(QUESTION_COLUMNS).eq('status', 'open')
+    .order('created_at', { ascending: false }).order('task_id').order('position').limit(300)),
+})
+
+/** The same at the moment of a click. */
+export const isAsking = (taskId: string) => queryClient.getQueryData<Question[]>(['questions', 'open'])?.some((q) => q.task_id === taskId) ?? false
+
+export const useAnsweredQuestions = (page: number) => useQuery({
+  queryKey: ['questions', 'answered', page], refetchInterval: usePolling('lists'), placeholderData: keepPreviousData,
+  queryFn: async () => {
+    const rows = await unwrap<Question[]>(supabase.from('question_overview').select(QUESTION_COLUMNS).eq('status', 'answered')
+      .order('answered_at', { ascending: false }).order('id').range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE))
+    return { rows: rows.slice(0, PAGE_SIZE), more: rows.length > PAGE_SIZE }
+  },
+})
+
+/** Every question of one task, the latest attempt first. The revision changes with the task, so this is not polled. */
+export const useTaskQuestions = (taskId: string, revision: string) => useQuery({
+  queryKey: ['questions', taskId, revision], placeholderData: keepPreviousData,
+  queryFn: () => unwrap<Question[]>(supabase.from('question_overview').select(QUESTION_COLUMNS).eq('task_id', taskId)
+    .order('attempt_number', { ascending: false }).order('position').limit(300)),
 })
 
 export const useWaitReasons = (taskId: string, enabled: boolean) => useQuery({

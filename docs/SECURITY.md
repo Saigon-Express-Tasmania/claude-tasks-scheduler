@@ -34,7 +34,7 @@ What the cloud can **not** do, even if your Supabase project were taken over: op
 
 The service runs with `NoNewPrivileges`, so nothing it starts can gain rights through `sudo`. Claude's file tools are denied access to the worker's own configuration and logs, but a shell command in the trusted profile could still read them.
 
-A task that needs a permission it does not have is marked **Blocked**. It never waits for an answer that cannot come.
+A task that needs a permission it does not have is marked **Blocked**, and Claude Code ends. You can answer its question later, but an answer is only text in the next prompt. It never grants a permission.
 
 ## Full access
 
@@ -53,12 +53,12 @@ Each project keeps its permission profile. New projects start with Restricted, s
 
 | Where | What |
 | --- | --- |
-| Supabase | Prompts, instructions, shortened logs, result summaries, names of changed files, the end of the test output, hostname, directory paths, load of the computer |
+| Supabase | Prompts, instructions, Claude's questions and your answers, shortened logs, result summaries, names of changed files, the end of the test output, hostname, directory paths, load of the computer |
 | Your computer | Complete logs, the worker's credentials (readable only by you), Claude's login, your source code |
-| Your phone or browser | Your session, unsaved prompt text, the page itself. No tasks or logs are cached for offline use. Logging out deletes unsaved text. |
-| Telegram, if enabled | Task titles and short results |
+| Your phone or browser | Your session, unsaved prompts and answers, the page itself. No tasks or logs are cached for offline use. Logging out deletes unsaved text. |
+| Telegram, if enabled | Task titles, questions and short results |
 
-Before anything leaves the computer, the worker replaces its own credentials and common forms of tokens, keys and passwords with `[REDACTED]`. This is a safety net, not a guarantee. Do not put secrets into prompts, and set `tool_output_chars = 0` in `config.toml` if tool output should stay local.
+Before anything leaves the computer, the worker replaces its own credentials and common forms of tokens, keys and passwords with `[REDACTED]`. This is a safety net, not a guarantee. Do not put secrets into prompts or answers, even if Claude asks for one, and set `tool_output_chars = 0` in `config.toml` if tool output should stay local.
 
 ## If something is wrong
 

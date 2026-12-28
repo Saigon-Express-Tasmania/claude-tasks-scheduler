@@ -17,6 +17,7 @@ const QueueDetail = lazy(() => import('@/pages/queue-detail'))
 const Tasks = lazy(() => import('@/pages/tasks'))
 const TaskDetail = lazy(() => import('@/pages/task-detail'))
 const TaskEditor = lazy(() => import('@/pages/task-editor'))
+const Questions = lazy(() => import('@/pages/questions'))
 const Schedule = lazy(() => import('@/pages/schedule'))
 const Machines = lazy(() => import('@/pages/machines'))
 const MachineDetail = lazy(() => import('@/pages/machines').then((m) => ({ default: m.MachineDetail })))
@@ -59,6 +60,7 @@ function OwnerOnly({ userId }: { userId: string }) {
         <Route path="tasks/new" element={<TaskEditor />} />
         <Route path="tasks/:id" element={<TaskDetail />} />
         <Route path="tasks/:id/edit" element={<TaskEditor />} />
+        <Route path="questions" element={<Questions />} />
         <Route path="schedule" element={<Schedule />} />
         <Route path="machines" element={<Machines />} />
         <Route path="machines/:id" element={<MachineDetail />} />

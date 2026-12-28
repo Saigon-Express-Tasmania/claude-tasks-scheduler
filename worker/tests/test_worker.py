@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -121,6 +122,66 @@ async def test_blocked_and_failed_reports_are_respected(machine):
     await machine.until_status(failed, "failed")
     assert machine.owner.row("tasks", blocked)["failure_reason"] == "Which store account should be used?"
     assert machine.owner.row("tasks", failed)["failure_reason"] == "The build is broken"
+
+
+def questions(machine, task) -> list[dict]:
+    return machine.owner.api.get("question_overview", task_id=f"eq.{task}", order="attempt_number,position")
+
+
+async def test_a_question_is_answered_and_the_same_session_continues(machine):
+    queue, (task, following) = machine.queue("Release the game\nFAKE: ask", "Celebrate")
+    machine.start()
+    await machine.until_status(task, "blocked")
+    row = machine.owner.row("tasks", task)
+    assert (row["failure_reason"], row["result_summary"]) == ("The release needs three decisions", "The release package is built and tested.")
+    account, languages, address = questions(machine, task)
+    assert account["header"] == "Store account" and [o["label"] for o in account["options"]] == ["Studio", "Personal"]
+    assert languages["multi_select"] and address["options"] == [] and machine.owner.row("queues", queue)["status"] == "paused"
+    for question, choices, text in [(account, ["Studio"], ""), (languages, ["English", "German"], "French later"), (address, [], "help@example.test")]:
+        assert len(machine.calls()) == 1  # nothing runs before the last answer
+        machine.owner.api.rpc("answer_question", p_question_id=question["id"], p_choices=choices, p_answer=text)
+    await machine.until_status(following, "completed")
+    first, second, _ = machine.calls()
+    assert second["options"]["--resume"] == row["claude_session_id"] and "--resume" not in first["options"]
+    assert second["prompt"].startswith("You stopped this task to ask the owner something")
+    result = machine.owner.row("tasks", task)["result_summary"]
+    assert "Which store account should the game be published with?\nAnswer: Studio" in result
+    assert "Answer: English; German\nThe owner added: French later" in result and "Answer: help@example.test" in result
+    assert "Question for the owner: What is the support address" in machine.cloud_log(task)
+    assert all(q["continued_at"] for q in questions(machine, task))
+
+
+async def test_only_claude_asks_questions(machine):
+    machine.owner.api.patch("projects", machine.project, test_command="rm -rf /tmp/x")
+    refused = machine.run_task("Hi")  # by this machine, and no answer could change that
+    blocked = machine.owner.task(machine.add_project("other"), prompt="FAKE: blocked")
+    machine.owner.api.rpc("queue_task", p_task_id=blocked)
+    machine.start()
+    for task in (refused, blocked):
+        await machine.until_status(task, "blocked")
+    assert questions(machine, refused) == []
+    question, = questions(machine, blocked)
+    assert (question["question"], question["options"]) == ("Which store account should be used?", [])
+
+
+async def test_secrets_in_questions_are_masked(machine):
+    (machine.dir / ".env").write_text("STORE_PASSWORD=local-value-93847\n")
+    secrets = ("sk-ant-api03-abcdefghijklmnopqrstuvwxyz", "local-value-93847")
+    task = machine.run_task('FAKE: ask [{"question": "Use %s?", "header": "%s", "options": [{"label": "%s", "description": "%s"}]}]'
+                            % (secrets[0], secrets[1], secrets[0], secrets[1]))
+    machine.start()
+    await machine.until_status(task, "blocked")
+    question, = questions(machine, task)
+    assert (question["question"], question["header"]) == ("Use [REDACTED]?", "[REDACTED]")
+    assert question["options"] == [{"label": "[REDACTED]", "description": "[REDACTED]"}]
+
+
+async def test_unusual_characters_in_a_question_do_not_hold_up_the_report(machine):
+    task = machine.run_task(r'FAKE: ask [{"question": "Keep \u0000 and \ud83d?", "options": ["\u0000", "Yes"]}]')
+    machine.start()
+    await machine.until_status(task, "blocked")
+    question, = questions(machine, task)
+    assert (question["question"], [o["label"] for o in question["options"]]) == ("Keep  and ??", ["Yes"])
 
 
 async def test_usage_limit_waits_and_resumes_the_same_session(machine):
@@ -307,6 +368,22 @@ async def test_recurring_template_becomes_a_task(machine):
     machine.start()
     await machine.until(lambda: machine.owner.api.get("tasks", template_id=f"eq.{template}", status="eq.completed", select="id"))
     assert len(machine.calls()) == 1
+
+
+async def test_questions_are_announced(machine):
+    sent = []
+
+    def telegram(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.read())["text"])
+        return httpx.Response(200)
+
+    machine.credentials.telegram_token, machine.credentials.telegram_chat_id = "123:abc", "42"
+    machine.queue("FAKE: ask", name="Release")
+    machine.start(notifier=Notifier(machine.credentials, Redactor(), transport=httpx.MockTransport(telegram)))
+    await machine.until(lambda: len(sent) == 2, message="notifications")
+    asked = next(text for text in sent if "question" in text)
+    assert "• Which store account should the game be published with?\n   – Studio\n   – Personal\n• Which languages" in asked
+    assert "Answer under Questions in the dashboard" in asked and any("Queue is waiting for you: Release" in text for text in sent)
 
 
 async def test_failing_notifications_do_not_disturb_tasks(machine):

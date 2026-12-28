@@ -49,6 +49,18 @@ export interface Task extends TaskSummary, TaskSettings {
   result_summary: string | null; keep_logs: boolean; updated_at: string
 }
 
+/** Asked by Claude when it cannot go on without you. */
+export interface Question {
+  id: string; task_id: string; attempt_number: number; position: number; header: string; question: string
+  options: { label: string; description: string }[]; multi_select: boolean; status: 'open' | 'answered' | 'closed'
+  choices: string[]; answer: string; created_at: string; answered_at: string | null
+  task_title: string; task_status: TaskStatus; project_name: string; queue_id: string | null; queue_name: string | null
+  /** How many Claude asked at once. */
+  total: number
+  /** When a machine picked the task up again, and with it the answers. */
+  continued_at: string | null
+}
+
 export interface GitInfo {
   before?: { branch: string | null; commit: string | null; dirty_files: number }
   after?: { branch: string | null; commit: string | null; dirty_files: number } | null

@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/overlay'
 import { WaitReasons } from '@/components/wait-reasons'
 import { PAUSE_REASONS, formatDateTime } from '@/lib/format'
-import { deleteRow, rpc, useAction, useQueue, useQueueTasks, useTimezone } from '@/lib/query'
+import { deleteRow, rpc, useAction, useOpenQuestions, useQueue, useQueueTasks, useTimezone } from '@/lib/query'
 import { FINISHED, URGENT, WAITING, urgentFirst } from '@/lib/task-groups'
 import type { QueueOverview, TaskSummary } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -48,6 +48,7 @@ function Detail({ queue }: { queue: QueueOverview }) {
   const remove = useAction(() => deleteRow('queues', queue.id), 'Deleted')
   const busy = [start, pause, resume, cancel, archive, remove].some((m) => m.isPending)
   const held = queue.status === 'paused' || queue.status === 'stopped'
+  const asking = useOpenQuestions().data?.some((q) => q.queue_id === queue.id)
   const notBefore = queue.scheduled_at && Date.parse(queue.scheduled_at) > Date.now() ? queue.scheduled_at : null
   const waiting = queue.status === 'active' && notBefore !== null
   const startable = queue.status === 'draft' || queue.status === 'completed' || (queue.status === 'active' && queue.drafts > 0)
@@ -79,7 +80,8 @@ function Detail({ queue }: { queue: QueueOverview }) {
         <Notice tone={queue.pause_reason === 'manual' || queue.pause_reason === 'usage_limit' ? 'waiting' : 'hold'}>
           <p className="font-medium">{PAUSE_REASONS[queue.pause_reason]}</p>
           <p className="mt-0.5 text-muted-foreground">{queue.resume_at ? `Continues by itself ${formatDateTime(queue.resume_at, zone)}.`
-            : queue.failed ? 'Open the task marked below, then retry or skip it to continue.' : 'Nothing new starts until you resume it.'}</p>
+            : !queue.failed ? 'Nothing new starts until you resume it.' : asking ? 'The queue continues once you answer the task below, or retry or skip it.'
+              : 'Open the task marked below, then retry or skip it to continue.'}</p>
         </Notice>
       )}
       {notBefore && queue.status !== 'archived' && (

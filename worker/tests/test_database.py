@@ -10,7 +10,8 @@ import pytest
 from conftest import Owner, RpcError
 
 TABLES = ["profiles", "user_settings", "workers", "projects", "queues", "prompt_templates", "tasks", "task_dependencies",
-          "task_attempts", "task_logs", "execution_sessions", "worker_commands", "audit_logs", "queue_overview"]
+          "task_attempts", "task_logs", "execution_sessions", "worker_commands", "audit_logs", "queue_overview",
+          "task_questions", "question_overview"]
 
 
 def claim(worker, claim_id=None) -> dict:
@@ -106,7 +107,7 @@ def test_workers_see_only_their_own_records(setup):
     assert [w["id"] for w in worker.get("workers", select="id")] == [worker_id]
     assert [p["id"] for p in worker.get("projects", select="id")] == [project]
     assert other.get("projects", select="id") == []
-    for table in ("tasks", "queues", "audit_logs", "user_settings", "task_logs", "worker_commands"):
+    for table in ("tasks", "queues", "audit_logs", "user_settings", "task_logs", "worker_commands", "task_questions"):
         assert worker.get(table, select="owner_id") == [], table
 
     assert claim(other)["task"] is None  # not this machine's project
@@ -836,3 +837,198 @@ def test_a_cancelled_task_that_holds_back_another_stays_visible(setup):
     assert owner.api.rpc("archive_tasks", p_task_ids=[first]) == 0
     owner.api.rpc("skip_task", p_task_id=second)
     assert owner.api.rpc("archive_tasks", p_task_ids=[first, second]) == 2
+
+
+# --- Questions ------------------------------------------------------------------
+
+ACCOUNT = {"question": "Which store account should be used?", "header": "Account", "multi_select": False,
+           "options": [{"label": "Studio", "description": "Needs two-factor login"}, {"label": "Personal", "description": ""}]}
+LANGUAGES = {"question": "Which languages should the store page have?", "header": "Languages", "multi_select": True,
+             "options": [{"label": "English", "description": ""}, {"label": "German", "description": ""}]}
+NAME = {"question": "What is the game called?", "header": "", "multi_select": False, "options": []}
+
+
+def ask(worker, job, *questions, session="session-1") -> dict:
+    return fail(worker, job, "permission_required", questions=list(questions), claude_session_id=session)
+
+
+def asked(owner, task) -> list[dict]:
+    return owner.api.get("question_overview", task_id=f"eq.{task}", order="attempt_number,position")
+
+
+def answer(owner, question, choices=(), text="") -> dict:
+    return owner.api.rpc("answer_question", p_question_id=question["id"], p_choices=list(choices), p_answer=text)
+
+
+@pytest.fixture
+def waiting(setup):
+    """A queue whose first task has just asked for the account and the languages."""
+    owner, _, worker, project = setup
+    queue = owner.queue(project, name="Release")
+    first, second = owner.tasks(project, queue, 2)
+    owner.api.rpc("start_queue", p_queue_id=queue)
+    assert ask(worker, claim(worker)["task"], ACCOUNT, LANGUAGES)["task_status"] == "blocked"
+    return owner, worker, queue, first, second
+
+
+def test_a_task_continues_after_its_last_question_is_answered(waiting):
+    owner, worker, queue, first, _ = waiting
+    account, languages = asked(owner, first)
+    assert {k: account[k] for k in ACCOUNT} == ACCOUNT and {k: languages[k] for k in LANGUAGES} == LANGUAGES
+    assert (account["status"], account["position"], account["total"], account["continued_at"]) == ("open", 1, 2, None)
+    assert (account["task_title"], account["task_status"], account["queue_name"]) == ("Task 1", "blocked", "Release")
+
+    assert answer(owner, languages, ["English", "German"], "  French later\n") == {"task_status": "blocked", "open": [account]}
+    assert claim(worker)["task"] is None and owner.row("queues", queue)["status"] == "paused"
+    assert answer(owner, account, ["Studio"]) == {"task_status": "queued", "open": []}
+    assert owner.row("queues", queue)["status"] == "active"
+    assert [q["continued_at"] for q in asked(owner, first)] == [None, None]
+
+    job = claim(worker)["task"]
+    assert (job["task_id"], job["retry_session_id"]) == (first, "session-1")
+    assert job["answers"] == [
+        {"question": ACCOUNT["question"], "choices": ["Studio"], "answer": "", "attempt_number": 1},
+        {"question": LANGUAGES["question"], "choices": ["English", "German"], "answer": "French later", "attempt_number": 1}]
+    assert all(q["continued_at"] and q["status"] == "answered" for q in asked(owner, first))
+    assert len(owner.api.get("audit_logs", action="eq.question_answered", entity_id=f"eq.{first}")) == 2
+
+
+def test_answers_are_checked(waiting):
+    owner, _, _, first, _ = waiting
+    account, languages = asked(owner, first)
+    for question, choices, text, message in [
+        (account, [], " \n ", "Choose an option or write an answer"),
+        (account, ["Studio", "Personal"], "", "Only one option"),
+        (account, ["Other"], "", "not one of the options"),
+        (languages, ["English", "Klingon"], "", "not one of the options"),
+        (account, [], "x" * 10001, "longer than 10,000"),
+        ({"id": str(uuid.uuid4())}, [], "x", "Question not found"),
+    ]:
+        with pytest.raises(RpcError, match=message):
+            answer(owner, question, choices, text)
+    assert {q["status"] for q in asked(owner, first)} == {"open"} and owner.status(first) == "blocked"
+    with pytest.raises(RpcError) as error:
+        owner.api.patch("task_questions", account["id"], status="answered")
+    assert error.value.code == "42501"
+
+
+def test_an_answer_can_change_until_the_task_continues(waiting):
+    owner, worker, _, first, _ = waiting
+    account, languages = asked(owner, first)
+    answer(owner, account, ["Studio"])
+    answer(owner, account, ["Personal"])
+    answer(owner, languages, ["English"])
+    assert answer(owner, languages, [], "None yet") == {"task_status": "queued", "open": []}
+    job = claim(worker)["task"]
+    assert [(a["choices"], a["answer"]) for a in job["answers"]] == [(["Personal"], ""), ([], "None yet")]
+    with pytest.raises(RpcError, match="already continued"):
+        answer(owner, account, ["Studio"])
+
+
+@pytest.mark.parametrize("call, status", [("retry_task", "queued"), ("skip_task", "skipped"), ("cancel_task", "cancelled"), ("unqueue_task", "draft")])
+def test_open_questions_close_when_the_task_moves_on_without_them(waiting, call, status):
+    owner, worker, _, first, _ = waiting
+    account, languages = asked(owner, first)
+    answer(owner, account, ["Studio"])
+    owner.api.rpc(call, p_task_id=first)
+    assert owner.status(first) == status
+    assert [q["status"] for q in asked(owner, first)] == ["answered", "closed"]
+    with pytest.raises(RpcError, match="closed"):
+        answer(owner, languages, ["English"])
+    if call == "retry_task":  # what was answered still reaches Claude
+        assert [a["choices"] for a in claim(worker)["task"]["answers"]] == [["Studio"]]
+
+
+def test_a_task_that_its_queue_skipped_comes_back_with_the_answer(setup):
+    owner, _, worker, project = setup
+    queue = owner.queue(project, failure_policy="skip")
+    first, _ = owner.tasks(project, queue, 2)
+    owner.api.rpc("start_queue", p_queue_id=queue)
+    assert ask(worker, claim(worker)["task"], NAME)["task_status"] == "skipped"
+    complete(worker, claim(worker)["task"])
+    assert owner.row("queues", queue)["status"] == "completed"
+    question, = asked(owner, first)
+    assert question["status"] == "open"
+    assert answer(owner, question, text="Sky Hopper")["task_status"] == "queued"
+    assert claim(worker)["task"]["answers"][0]["answer"] == "Sky Hopper"
+
+
+def test_every_attempt_receives_all_answers_so_far(waiting):
+    owner, worker, _, first, _ = waiting
+    account, languages = asked(owner, first)
+    answer(owner, account, ["Studio"])
+    answer(owner, languages, ["German"])
+    ask(worker, claim(worker)["task"], NAME)
+    third = asked(owner, first)[2]
+    assert (third["attempt_number"], third["total"], third["status"]) == (2, 1, "open")
+    answer(owner, third, text="Sky Hopper")
+    fail(worker, claim(worker)["task"])
+    owner.api.rpc("retry_task", p_task_id=first, p_fresh=True)
+    job = claim(worker)["task"]
+    assert job["retry_session_id"] is None and [a["attempt_number"] for a in job["answers"]] == [1, 1, 2]
+
+
+def test_only_the_owner_sees_and_answers_questions(stack, waiting):
+    owner, worker, _, first, _ = waiting
+    question = asked(owner, first)[0]
+    other = Owner(stack)
+    for session, message in ((other.api, "Question not found"), (worker, "Owner access required")):
+        assert session.get("task_questions") == [] and session.get("question_overview") == []
+        with pytest.raises(RpcError, match=message):
+            session.rpc("answer_question", p_question_id=question["id"], p_answer="x")
+    assert owner.status(first) == "blocked"
+
+
+def test_archived_tasks_hide_their_questions(setup):
+    owner, _, worker, project = setup
+    queue = owner.queue(project, failure_policy="skip")
+    task = owner.task(project, queue)
+    owner.api.rpc("start_queue", p_queue_id=queue)
+    ask(worker, claim(worker)["task"], NAME)
+    question, = asked(owner, task)
+    assert owner.api.rpc("archive_tasks", p_task_ids=[task]) == 1
+    assert owner.api.get("task_questions") == [] and asked(owner, task) == []
+    with pytest.raises(RpcError, match="Task not found"):
+        answer(owner, question, text="Sky Hopper")
+
+
+def test_malformed_questions_never_keep_a_result_from_being_reported(setup):
+    owner, _, worker, project = setup
+    long = {"question": "q" * 5000, "header": "h" * 500, "multi_select": "yes",
+            "options": [1, None, "x", {"label": " "}, {"label": "l" * 500, "description": "d" * 900}, {"label": 7}]}
+    for questions, expected in [
+        ("text", 0), ({"question": "x"}, 0), (None, 0), ([1, None, "x", [], {}, {"question": " \n"}, {"question": None}], 0),
+        ([long, {"question": "Second?", "options": "no"}], 2), ([{"question": ""}, {"question": "Left?"}], 1), ([{"question": f"{i}?"} for i in range(30)], 10),
+    ]:
+        task = owner.task(project)
+        owner.api.rpc("run_task_now", p_task_id=task)
+        job = claim(worker)["task"]
+        assert fail(worker, job, "permission_required", questions=questions)["task_status"] == "blocked"
+        assert fail(worker, job, "permission_required", questions=questions)["already"] is True  # sent twice, stored once
+        rows = asked(owner, task)
+        assert [r["position"] for r in rows] == list(range(1, expected + 1))  # without gaps
+        if expected == 2:
+            assert (len(rows[0]["question"]), len(rows[0]["header"]), rows[0]["multi_select"]) == (2000, 60, False)
+            assert [(len(o["label"]), len(o["description"])) for o in rows[0]["options"]] == [(200, 500), (1, 0)]
+            assert rows[1]["options"] == []
+
+
+def test_questions_need_a_task_that_waits_for_them(setup):
+    owner, _, worker, project = setup
+    failed, cancelled = owner.tasks(project, None, 2)
+    owner.api.rpc("run_task_now", p_task_id=failed)
+    fail(worker, claim(worker)["task"], "permanent", questions=[NAME])
+    owner.api.rpc("run_task_now", p_task_id=cancelled)
+    job = claim(worker)["task"]
+    owner.api.rpc("cancel_task", p_task_id=cancelled)
+    fail(worker, job, "permission_required", cancelled=True, questions=[NAME])
+    assert (owner.status(failed), owner.status(cancelled)) == ("failed", "cancelled")
+    assert owner.api.get("task_questions") == []
+
+
+def test_pasting_the_questions_migration_twice_keeps_the_questions(stack, waiting):
+    owner, _, _, first, _ = waiting
+    before = asked(owner, first)
+    file = Path(__file__).resolve().parents[2] / "supabase" / "migrations" / "20260101000009_questions.sql"
+    stack.sql("set role postgres; " + file.read_text() + "; reset role")
+    assert len(before) == 2 and asked(owner, first) == before

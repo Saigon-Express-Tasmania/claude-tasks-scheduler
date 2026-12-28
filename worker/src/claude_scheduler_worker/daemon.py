@@ -336,6 +336,9 @@ class Daemon:
             self._notify(f"✅ Completed: {name}\n{(payload.get('result_summary') or '')[:700]}")
         elif failure == "rate_limited":
             self._notify(f"⏳ Usage limit reached during {name}. Trying again at {outcome.get('next_attempt_at')}.")
+        elif outcome.get("questions"):  # as many as the dashboard now shows
+            asked = "\n".join("\n".join([f"• {q['question']}", *(f"   – {o['label']}" for o in q["options"])]) for q in payload["questions"])
+            self._notify(f"❓ Claude has a question: {name}\n{asked[:3000]}\nAnswer under Questions in the dashboard.")
         elif status == "blocked":
             self._notify(f"🔒 Blocked: {name}\n{reason}")
         elif status in ("failed", "skipped", "interrupted"):
