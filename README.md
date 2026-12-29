@@ -29,13 +29,15 @@ You need a [Supabase](https://supabase.com) account, a [Netlify](https://www.net
 1. [Create the Supabase project](docs/SUPABASE_SETUP.md): database, owner account, one account per computer
 2. [Deploy the dashboard](docs/NETLIFY_DEPLOYMENT.md) to Netlify
 3. [Install the worker](docs/WORKER_SETUP.md) on each computer
-4. [Run your first queue](docs/USER_GUIDE.md) with the three prompts in [examples/sample-queue](examples/sample-queue)
+4. Optional: [build the Android app](docs/ANDROID_APP.md) and install it on your phone
+5. [Run your first queue](docs/USER_GUIDE.md) with the three prompts in [examples/sample-queue](examples/sample-queue)
 
 ## Documentation
 
 | | |
 | --- | --- |
 | [User guide](docs/USER_GUIDE.md) | Prompts, queues, schedules, statuses |
+| [Android app](docs/ANDROID_APP.md) | Build, install and update it |
 | [Security](docs/SECURITY.md) | Who can do what, permission profiles, what is stored where |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Symptoms and fixes |
 | [Architecture](docs/ARCHITECTURE.md) | How the parts work together, and why |
@@ -44,6 +46,7 @@ You need a [Supabase](https://supabase.com) account, a [Netlify](https://www.net
 
 ```
 apps/web/             React dashboard (Vite, Tailwind, PWA)
+apps/web/android/     Android app around the dashboard (Capacitor)
 worker/               Python worker: asyncio, httpx, SQLite
 supabase/migrations/  tables, access rules and all scheduling logic
 scripts/, systemd/    installation on Ubuntu and macOS

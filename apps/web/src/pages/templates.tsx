@@ -39,7 +39,7 @@ export default function Templates() {
             </div>
             <SelectionBar selection={selection} actions={TEMPLATE_ACTIONS} />
             {shown.length ? <Card><ul>{shown.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 border-b px-4 py-2.5 last:border-b-0">
+              <li key={t.id} className="flex items-center gap-3 border-b px-3 py-1.5 last:border-b-0 md:px-4 md:py-2.5">
                 <SelectBox className="-mr-2 -ml-2.5" selection={selection} item={t} />
                 <Link to={`/templates/${t.id}`} className="grid min-w-0 flex-1 gap-0.5">
                   <span className="truncate font-medium">{t.name}</span>
@@ -95,14 +95,14 @@ function Form({ template }: { template?: Template }) {
       {template && <Button variant="destructive" disabled={remove.isPending} onClick={async () => { if (await confirm({ title: `Delete “${template.name}”?`, action: 'Delete', destructive: true, description: 'Tasks created from it are kept.' })) remove.mutate(undefined, { onSuccess: () => navigate('/templates') }) }}>Delete</Button>}
       <Button disabled={!valid || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: () => navigate('/templates') })}>Save template</Button>
     </>}>
-      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="grid min-w-0 content-start gap-4">
+      <div className="grid min-w-0 gap-4 md:gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid min-w-0 content-start gap-3 md:gap-4">
           <Field label="Name"><Input value={form.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Nightly dependency check" /></Field>
           <PromptEditor value={form.prompt} onChange={(prompt) => set({ prompt })} />
         </div>
-        <div className="grid min-w-0 content-start gap-5">
+        <div className="grid min-w-0 content-start gap-4 md:gap-5">
           <Section title="Repeat">
-            <Card className="grid gap-4 p-4">
+            <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
               <SwitchField label="Create a task on a schedule" checked={form.recurrence_enabled} onChange={(on) => set({ recurrence_enabled: on, ...(on && !form.recurrence_kind && { recurrence_kind: 'daily', recurrence_time: '02:00', project_id: form.project_id ?? projects[0]?.id ?? null }) })} />
               {form.recurrence_enabled && <>
                 <Field label="Frequency"><Select value={form.recurrence_kind ?? 'daily'} onChange={(e) => {
@@ -123,7 +123,7 @@ function Form({ template }: { template?: Template }) {
             </Card>
           </Section>
           <Section title="Details">
-            <Card className="grid gap-4 p-4">
+            <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
               <Field label="Description"><Input value={form.description} onChange={(e) => set({ description: e.target.value })} /></Field>
               <Field label="Category"><Input value={form.category} maxLength={100} onChange={(e) => set({ category: e.target.value })} /></Field>
               <Field label="Tags" hint="Separate tags with commas."><Input value={tags} onChange={(e) => setTags(e.target.value)} /></Field>

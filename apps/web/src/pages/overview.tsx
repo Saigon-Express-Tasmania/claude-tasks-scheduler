@@ -48,19 +48,20 @@ function Dashboard({ data }: { data: OverviewData }) {
   const queues = useSelection(data.queues)
   const count = (...keys: (keyof typeof data.counts)[]) => keys.reduce((sum, key) => sum + (data.counts[key] ?? 0), 0)
   const online = data.workers.filter((w) => isOnline(w.last_heartbeat_at, now)).length
-  const figures: [string, string | number, string, string?][] = [
-    ['Machines online', `${online}/${data.workers.length}`, '/machines', online < data.workers.length ? 'text-bad' : undefined],
-    ['Running', count('running'), '/tasks?view=running', count('running') ? 'text-running' : undefined],
-    ['Waiting', count('queued', 'scheduled', 'retry_wait'), '/tasks?view=waiting'],
-    ['Completed, 24 h', data.completed_24h, '/history'],
-    ['Need attention', count('failed', 'blocked', 'interrupted'), '/tasks?view=attention', count('failed', 'blocked', 'interrupted') ? 'text-bad' : undefined],
+  const figures: [label: string, onPhones: string, value: string | number, to: string, tone?: string][] = [
+    ['Machines online', 'Online', `${online}/${data.workers.length}`, '/machines', online < data.workers.length ? 'text-bad' : undefined],
+    ['Running', 'Running', count('running'), '/tasks?view=running', count('running') ? 'text-running' : undefined],
+    ['Waiting', 'Waiting', count('queued', 'scheduled', 'retry_wait'), '/tasks?view=waiting'],
+    ['Completed, 24 h', 'Done 24 h', data.completed_24h, '/history'],
+    ['Need attention', 'Attention', count('failed', 'blocked', 'interrupted'), '/tasks?view=attention', count('failed', 'blocked', 'interrupted') ? 'text-bad' : undefined],
   ]
   return (
     <>
-      <Card className="grid grid-cols-2 sm:grid-cols-5">
-        {figures.map(([label, value, to, tone], i) => (
-          <Link key={label} to={to} className={`px-4 py-3 hover:bg-raised ${i === 0 ? 'col-span-2 border-b sm:col-span-1 sm:border-b-0' : 'nth-[2n+3]:border-l sm:border-l'} ${i === 1 || i === 2 ? 'border-b sm:border-b-0' : ''}`}>
-            <span className="block text-xs text-muted-foreground">{label}</span><span className={`text-xl font-semibold tabular ${tone ?? ''}`}>{value}</span>
+      <Card className="grid grid-cols-5">
+        {figures.map(([label, short, value, to, tone]) => (
+          <Link key={label} to={to} className="px-1.5 py-1.5 not-first:border-l hover:bg-raised max-sm:text-center sm:px-4 sm:py-3">
+            <span aria-hidden className="block truncate text-[0.6875rem] text-muted-foreground sm:hidden">{short}</span><span className="block text-xs text-muted-foreground max-sm:sr-only">{label}</span>
+            <span className={`text-lg leading-6 font-semibold sm:text-xl tabular ${tone ?? ''}`}>{value}</span>
           </Link>
         ))}
       </Card>
@@ -77,9 +78,9 @@ function Dashboard({ data }: { data: OverviewData }) {
         </Section>
       )}
 
-      {data.queues.length > 0 && <Section title="Queues" action={<SelectionBar compact selection={queues} actions={QUEUE_ACTIONS} />}><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{data.queues.map((q) => <QueueCard key={q.id} queue={q} leading={<SelectBox className="pt-1" selection={queues} item={q} />} />)}</div></Section>}
+      {data.queues.length > 0 && <Section title="Queues" action={<SelectionBar compact selection={queues} actions={QUEUE_ACTIONS} />}><div className="grid gap-1.5 md:grid-cols-2 md:gap-3 xl:grid-cols-3">{data.queues.map((q) => <QueueCard key={q.id} queue={q} leading={<SelectBox className="pt-1" selection={queues} item={q} />} />)}</div></Section>}
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-3">
         <Section title="Upcoming" action={<Link to="/schedule" className="text-xs text-muted-foreground hover:text-foreground">Schedule</Link>}>
           {data.upcoming.length ? <ul className="grid gap-2.5">{data.upcoming.map((item) => (
             <li key={item.kind + item.id}>

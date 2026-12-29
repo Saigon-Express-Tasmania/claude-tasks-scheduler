@@ -20,7 +20,7 @@ import { Button } from './ui/button'
  */
 export const TaskList = ({ children }: { children: ReactNode }) => (
   <Card className="@container">
-    <ul className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 @4xl:grid-cols-[auto_minmax(0,1fr)_8.5rem_10.5rem_8.5rem_7.5rem_auto]">
+    <ul className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1.5 md:gap-x-2.5 @4xl:grid-cols-[auto_minmax(0,1fr)_8.5rem_10.5rem_8.5rem_7.5rem_auto]">
       <li aria-hidden className="col-span-full hidden grid-cols-subgrid border-b py-2 text-xs text-muted-foreground @4xl:grid">
         <span className="col-start-2">Task</span><span>Status</span><span className="px-2">Model</span><span className="px-2">Effort</span><span>Time</span>
       </li>
@@ -29,10 +29,10 @@ export const TaskList = ({ children }: { children: ReactNode }) => (
   </Card>
 )
 
-export const ROW = 'col-span-full grid grid-cols-subgrid items-center border-b py-1.5 pr-1 pl-1.5 last:border-b-0 hover:bg-raised/60'
+export const ROW = 'col-span-full grid grid-cols-subgrid items-center border-b py-0.5 pr-0.5 pl-1 last:border-b-0 hover:bg-raised/60 md:py-1.5 md:pr-1 md:pl-1.5'
 
 export const GroupLabel = ({ children }: { children: ReactNode }) =>
-  <li className="col-span-full border-b px-3.5 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">{children}</li>
+  <li className="col-span-full border-b px-3 pt-2 pb-1 text-xs md:px-3.5 md:pt-3 md:pb-1.5 font-medium text-muted-foreground">{children}</li>
 
 const Elapsed = ({ since }: { since: string }) => <>{formatDuration(useNow() - Date.parse(since))}</>
 
@@ -72,7 +72,7 @@ export function TaskRow({ task, leading, time, showPlace = true, className, ...p
     <li className={cn(ROW, className)} {...props}>
       <div className="flex items-center self-start @4xl:self-center">{leading}</div>
       {/* The link covers this whole cell, but is named after the task alone. */}
-      <div className="relative grid gap-0.5 py-1.5">
+      <div className="relative grid gap-0.5 pt-1.5 pb-0.5 md:py-1.5">
         <Link to={`/tasks/${task.id}`} className="truncate font-medium after:absolute after:inset-0">{time && <span className="mr-2 font-normal text-muted-foreground tabular">{time} </span>}{task.title}</Link>
         {about && <span className="truncate text-xs text-muted-foreground">{about}</span>}
         {task.status === 'running' && task.progress && <span className="truncate font-mono text-xs text-muted-foreground"><span className="text-running">▸</span> {task.progress}</span>}
@@ -83,12 +83,13 @@ export function TaskRow({ task, leading, time, showPlace = true, className, ...p
           </span>
         ) : problem && <span className="truncate text-xs" title={problem}>{problem}</span>}
       </div>
-      <div className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-x-4 gap-y-2 pr-2.5 pb-1.5 text-xs @4xl:contents">
+      <div className="col-span-2 col-start-2 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-2 pr-2.5 pb-1.5 text-xs md:gap-x-4 @4xl:contents">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 @4xl:text-xs">
           <TaskBadge status={task.status} cancelling={Boolean(task.cancel_requested_at)} />
           {facts.length > 0 && <span className="text-muted-foreground tabular @4xl:basis-full">{facts.map((fact, i) => <span key={i}>{i > 0 && ' · '}{fact}</span>)}</span>}
         </div>
-        <TaskSettingCells task={task} />
+        {/* On phones only on the page of the task. */}
+        <div className="contents max-md:hidden"><TaskSettingCells task={task} /></div>
         <div className="text-muted-foreground tabular @4xl:grid @4xl:text-xs"><span>{label} </span><span>{formatDateTime(at, zone)}</span></div>
       </div>
       <div className="col-start-3 row-start-1 self-start @4xl:col-auto @4xl:row-auto @4xl:self-center"><TaskMenu task={task} /></div>

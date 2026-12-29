@@ -241,6 +241,27 @@ test('urgent tasks come first, and model and effort are changed in the list', as
   await expect(effort).toHaveCount(0)
 })
 
+test('on a phone, model and effort are changed on the page of the task', async ({ page, owner, machine }) => {
+  const { project } = await setUpProject(owner, machine)
+  const task = await addTask(owner, project, 'Tune jumps', 'Tune them.')
+  await login(page, owner, '/tasks')
+  await expect(page.getByRole('combobox', { name: 'Model of Tune jumps' })).toBeVisible()
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expect(page.getByRole('link', { name: 'Tune jumps' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Model of Tune jumps' })).toBeHidden()
+  await expect(page.getByRole('combobox', { name: 'Effort of Tune jumps' })).toBeHidden()
+
+  await page.getByRole('link', { name: 'Tune jumps' }).click()
+  await expect(page.getByLabel('Effort', { exact: true })).toBeHidden()
+  await page.getByRole('button', { name: 'Settings and details' }).click()
+  await page.getByLabel('Effort', { exact: true }).selectOption('low')
+  await expect.poll(async () => (await sql('select effort from public.tasks where id = $1', task))[0].effort).toBe('low')
+
+  // On a phone the header is the only place that says so.
+  await page.context().setOffline(true)
+  await expect(page.getByText(/^Offline\. Data from/).filter({ visible: true })).toHaveCount(1)
+})
+
 test('a queue shows urgent tasks first and finished ones last', async ({ page, owner, machine }) => {
   const { project } = await setUpProject(owner, machine)
   const [{ id: queue }] = await sql(`insert into public.queues (owner_id, project_id, name, status) values ($1, $2, 'Levels', 'active') returning id`, owner.id, project)

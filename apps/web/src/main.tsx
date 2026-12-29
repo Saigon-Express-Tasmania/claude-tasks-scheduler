@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { Component, type ReactNode, StrictMode } from 'react'
+import { Component, type ReactNode, StrictMode, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import { Toaster } from 'sonner'
@@ -22,6 +22,15 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
+const phone = matchMedia('(width < 48rem)') // the breakpoint “md”
+
+/** On phones above the navigation and the buttons of a sheet, because the actions of a page are at the top. */
+function Notifications() {
+  const onPhone = useSyncExternalStore((notify) => { phone.addEventListener('change', notify); return () => phone.removeEventListener('change', notify) }, () => phone.matches)
+  const offset = onPhone ? { bottom: 'calc(4rem + env(safe-area-inset-bottom))' } : { top: 'calc(1.5rem + env(safe-area-inset-top))' }
+  return <Toaster position={onPhone ? 'bottom-center' : 'top-center'} offset={offset} mobileOffset={offset} theme="system" toastOptions={{ style: { background: 'var(--card)', color: 'var(--foreground)', borderColor: 'var(--border)' } }} />
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {configurationProblem ? <main className="mx-auto max-w-md px-4 py-16"><h1 className="text-lg font-semibold">Configuration needed</h1><p className="mt-2">{configurationProblem}</p></main> : (
@@ -30,11 +39,12 @@ createRoot(document.getElementById('root')!).render(
           <BrowserRouter>
             <AuthProvider><ConfirmProvider><App /></ConfirmProvider></AuthProvider>
           </BrowserRouter>
-          <Toaster position="top-center" theme="system" toastOptions={{ style: { background: 'var(--card)', color: 'var(--foreground)', borderColor: 'var(--border)' } }} />
+          <Notifications />
         </QueryClientProvider>
       </ErrorBoundary>
     )}
   </StrictMode>,
 )
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js')
+if (__IN_APP__) void import('./lib/android').then((app) => app.start())
+else if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js')

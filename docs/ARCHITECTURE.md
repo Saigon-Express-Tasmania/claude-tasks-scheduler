@@ -4,7 +4,7 @@
 
 | Part | Responsibility |
 | --- | --- |
-| **Dashboard** (`apps/web`) | Edits data and asks for actions. Holds no scheduling logic. |
+| **Dashboard** (`apps/web`) | Edits data and asks for actions. Holds no scheduling logic. The [Android app](ANDROID_APP.md) is the same page inside a WebView. |
 | **Database** (`supabase/migrations`) | Decides everything: who may do what, which task may run, what happens after a failure |
 | **Worker** (`worker`) | Runs one Claude Code process per task and reports facts. Decides locally which directories and commands are allowed. |
 

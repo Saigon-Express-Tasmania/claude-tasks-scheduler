@@ -1,4 +1,4 @@
-import { Ban, FilePen, MessageCircleQuestionMark, Pencil, Play, RotateCw, SkipForward } from 'lucide-react'
+import { Ban, ChevronDown, FilePen, MessageCircleQuestionMark, Pencil, Play, RotateCw, SkipForward } from 'lucide-react'
 import { type ReactNode, Suspense, lazy, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Empty, Facts, Loaded, Loading, Notice, Page, Section, TITLE } from '@/components/common'
@@ -16,11 +16,12 @@ import { fileName } from '@/lib/markdown-import'
 import { rpc, useAction, useAttempts, useCancelCommand, useProjects, useQueues, useTask, useTaskQuestions, useTimezone, useWorkers } from '@/lib/query'
 import type { Attempt, PermissionProfile, Project, Task } from '@/lib/types'
 import { useNow } from '@/lib/use-now'
+import { cn } from '@/lib/utils'
 import { useConfirm } from '@/components/confirm'
 import { WaitReasons } from '@/components/wait-reasons'
 
 const Markdown = lazy(() => import('@/components/markdown'))
-const Rendered = ({ text }: { text: string }) => <Card className="p-4"><Suspense fallback={<Loading />}><Markdown text={text} /></Suspense></Card>
+const Rendered = ({ text }: { text: string }) => <Card className="p-3 md:p-4"><Suspense fallback={<Loading />}><Markdown text={text} /></Suspense></Card>
 
 export default function TaskDetail() {
   const { id = '' } = useParams()
@@ -90,9 +91,9 @@ function Detail({ task }: { task: Task }) {
       )}
       {running && task.progress && <p className="truncate font-mono text-xs text-muted-foreground"><span className="text-running">▸</span> {task.progress}</p>}
 
-      <Card className="divide-y">
+      <Details>
         {editable && <Settings task={task} project={project} />}
-        <Facts className="p-4" items={[
+        <Facts className="p-3 md:p-4" items={[
           ['Duration', running && task.started_at ? formatDuration(now - Date.parse(task.started_at)) : formatDuration(attempt?.duration_ms)],
           // While the settings above can be changed, these say what the shown attempt really used.
           ...(!editable || attempt ? [
@@ -108,7 +109,7 @@ function Detail({ task }: { task: Task }) {
           ['Turns', attempt?.num_turns],
           ['Claude session', task.claude_session_id && <button type="button" className="max-w-full truncate font-mono text-xs underline underline-offset-2" title="Copy the session ID" onClick={() => navigator.clipboard?.writeText(task.claude_session_id!)}>{task.claude_session_id.slice(0, 8)}</button>],
         ]} />
-      </Card>
+      </Details>
 
       <div className="flex flex-wrap items-end justify-between gap-2">
         <Tabs label="Task details" value={tab} onChange={setTab} className="flex-1" items={[
@@ -131,6 +132,19 @@ function Detail({ task }: { task: Task }) {
           </div>
         : <Empty title="Nothing has run yet">The log appears here once the machine starts this task.</Empty>)}
     </Page>
+  )
+}
+
+/** On phones this waits behind one line, so that the log and the result are close to the top. */
+function Details({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Card>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center justify-between gap-2 px-3 py-2 font-medium md:hidden">
+        Settings and details<ChevronDown className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
+      </button>
+      <div className={cn('divide-y md:block', open ? 'border-t md:border-t-0' : 'hidden')}>{children}</div>
+    </Card>
   )
 }
 
@@ -172,7 +186,7 @@ function Settings({ task, project }: { task: Task; project: Project | undefined 
     permissions.save(profile)
   }
   return (
-    <div className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3">
+    <div className="grid grid-cols-2 gap-3 md:gap-4 p-3 md:p-4 sm:grid-cols-3">
       <Field label="Model"><TaskModel task={task} /></Field>
       <Field label="Effort"><TaskEffort task={task} className="pr-2" /></Field>
       <Field label="Permissions" className="col-span-2 sm:col-span-1">
@@ -226,10 +240,10 @@ function Changes({ attempt }: { attempt: Attempt | undefined }) {
   const tests = attempt?.test_result
   if (!git && !tests) return <Empty title="Nothing recorded">Turn on Git protection or set a test command in the project to see changes and test results here.</Empty>
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-4 md:gap-5">
       {tests && (
         <Section title="Tests">
-          <Card className="grid gap-3 p-4">
+          <Card className="grid gap-3 p-3 md:p-4">
             <p><span className={tests.passed ? 'text-good' : 'text-bad'}>{tests.passed ? 'Passed' : `Failed (exit code ${tests.exit_code ?? 'none'})`}</span> <code className="ml-1 font-mono text-xs">{tests.command}</code> <span className="text-muted-foreground">{formatDuration(tests.duration_ms)}</span></p>
             {tests.output_tail && <pre className="max-h-72 overflow-auto rounded-md bg-terminal p-3 font-mono text-xs whitespace-pre-wrap text-white/85">{tests.output_tail}</pre>}
           </Card>
@@ -237,7 +251,7 @@ function Changes({ attempt }: { attempt: Attempt | undefined }) {
       )}
       {git && (
         <Section title="Git">
-          <Card className="grid gap-4 p-4">
+          <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
             <Facts items={[
               ['Branch', git.task_branch ?? git.after?.branch ?? git.before?.branch], ['Started from', git.before?.commit?.slice(0, 10)],
               ['Commit', git.task_commit?.slice(0, 10) ?? 'Not committed'], ['Uncommitted before', `${git.before?.dirty_files ?? 0} files`]]} />

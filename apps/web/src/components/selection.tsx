@@ -119,7 +119,7 @@ export function SelectionBar<T extends Selectable>({ selection, actions, compact
   const onPage = rows.filter((row) => selection.has(row.id)).length
   const all = rows.length > 0 && onPage === rows.length
   return (
-    <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2', !compact && 'min-h-11', !compact && items.length > 0 && 'sticky top-0 z-10 -my-1 bg-background py-1')}>
+    <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2', !compact && 'min-h-9 md:min-h-11', !compact && items.length > 0 && 'sticky top-[env(safe-area-inset-top)] z-10 -my-1 bg-background py-1')}>
       <Checkbox className={cn('justify-start', !compact && 'mr-auto pl-4')} disabled={work.isPending} checked={all} ref={(box) => { if (box) box.indeterminate = items.length > 0 && !all }}
         onChange={() => selection.set(rows, !all)}>{items.length ? `${items.length} selected` : 'Select all'}</Checkbox>
       {items.length ? (

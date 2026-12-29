@@ -74,8 +74,8 @@
   h1, h2, h3 { text-wrap: balance; }
   button:not(:disabled), [role="button"], summary { cursor: pointer; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-ring; }
-  /* iOS zooms into inputs with text below 16px. */
-  @media (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }
+  /* Only iOS has this property, and only iOS zooms into inputs with text below 16px. */
+  @supports (-webkit-touch-callout: none) { input, textarea, select { font-size: 16px !important; } }
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 }
 

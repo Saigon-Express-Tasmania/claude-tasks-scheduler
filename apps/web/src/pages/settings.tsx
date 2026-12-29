@@ -27,9 +27,9 @@ function Form({ settings }: { settings: SettingsRow }) {
 
   return (
     <Page title="Settings" actions={<Button disabled={!retries.length || save.isPending} onClick={() => save.mutate()}>Save settings</Button>}>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <Section title="Display">
-          <Card className="grid gap-4 p-4">
+          <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
             <Field label="Timezone" hint="Used for schedules, quiet hours and all times shown here.">
               <Select value={form.timezone} onChange={(e) => set({ timezone: e.target.value })}>{[...new Set([form.timezone, local, 'UTC', ...zones])].map((z) => <option key={z}>{z}</option>)}</Select>
             </Field>
@@ -38,9 +38,9 @@ function Form({ settings }: { settings: SettingsRow }) {
           </Card>
         </Section>
         <Section title="When tasks may run">
-          <Card className="grid gap-4 p-4">
+          <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
             <SwitchField label="Quiet hours" hint="No new tasks start during this time. “Run now” ignores it." checked={form.quiet_hours_enabled} onChange={(quiet_hours_enabled) => set({ quiet_hours_enabled })} />
-            {form.quiet_hours_enabled && <div className="grid grid-cols-2 gap-4">
+            {form.quiet_hours_enabled && <div className="grid grid-cols-2 gap-3 md:gap-4">
               <Field label="From"><Input type="time" value={form.quiet_hours_start.slice(0, 5)} onChange={(e) => set({ quiet_hours_start: e.target.value || '00:00' })} /></Field>
               <Field label="Until"><Input type="time" value={form.quiet_hours_end.slice(0, 5)} onChange={(e) => set({ quiet_hours_end: e.target.value || '00:00' })} /></Field>
             </div>}
@@ -48,17 +48,17 @@ function Form({ settings }: { settings: SettingsRow }) {
           </Card>
         </Section>
         <Section title="Instructions for every task" className="lg:col-span-2">
-          <Card className="p-4"><Field label="Added to each prompt" hint="Project instructions are added after these."><Textarea className="min-h-72 font-mono text-xs" maxLength={20000} value={form.global_instructions} onChange={(e) => set({ global_instructions: e.target.value })} /></Field></Card>
+          <Card className="p-3 md:p-4"><Field label="Added to each prompt" hint="Project instructions are added after these."><Textarea className="min-h-72 font-mono text-xs" maxLength={20000} value={form.global_instructions} onChange={(e) => set({ global_instructions: e.target.value })} /></Field></Card>
         </Section>
         <Section title="Cloud logs">
-          <Card className="grid gap-4 p-4">
+          <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
             <Field label="Keep logs for" hint="Tasks and their results are never deleted. The machine keeps complete logs."><Select value={form.log_retention_days} onChange={(e) => set({ log_retention_days: Number(e.target.value) })}>{[...new Set([7, 14, 30, 90, settings.log_retention_days])].sort((a, b) => a - b).map((d) => <option key={d} value={d}>{d} days</option>)}</Select></Field>
             <Field label="Newest part kept per task"><Select value={form.max_cloud_log_kb} onChange={(e) => set({ max_cloud_log_kb: Number(e.target.value) })}>{[...new Set([128, 256, 512, 1024, 2048, settings.max_cloud_log_kb])].sort((a, b) => a - b).map((k) => <option key={k} value={k}>{k} KB</option>)}</Select></Field>
           </Card>
         </Section>
         <Section title="Refresh intervals">
-          <Card className="grid gap-4 p-4">
-            <div className="grid grid-cols-2 gap-4">{(Object.keys(POLLING_LABELS) as (keyof PollingSettings)[]).map((key) => (
+          <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
+            <div className="grid grid-cols-2 gap-3 md:gap-4">{(Object.keys(POLLING_LABELS) as (keyof PollingSettings)[]).map((key) => (
               <Field key={key} label={`${POLLING_LABELS[key]} (seconds)`}><Input type="number" min={2} max={600} placeholder={String(POLLING_DEFAULTS[key])} value={form.polling[key] ?? ''} onChange={(e) => {
                 const polling = { ...form.polling, [key]: Number(e.target.value) }
                 if (!e.target.value) delete polling[key]
@@ -84,7 +84,7 @@ function Account() {
   }, 'Password changed')
   return (
     <Section title="Account">
-      <Card className="grid gap-4 p-4">
+      <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
         <p className="text-muted-foreground">Signed in as <span className="text-foreground">{session?.user.email}</span></p>
         <Field label="New password" hint="At least 12 characters."><Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={password.length < 12 || change.isPending} onClick={() => change.mutate()}>Change password</Button><Button variant="ghost" onClick={signOut}>Log out</Button></div>

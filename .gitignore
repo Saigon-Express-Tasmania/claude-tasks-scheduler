@@ -33,3 +33,11 @@ supabase/.branches/
 .idea/
 .vscode/
 *.log
+
+# Android app
+dist-android/
+*.apk
+*.p12
+*.jks
+*.keystore
+signing.properties

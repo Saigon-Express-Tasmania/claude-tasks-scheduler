@@ -16,15 +16,15 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           'fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-xl border bg-card shadow-xl outline-none',
           'sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl',
           wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}>
-          <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
+          <div className="flex items-start justify-between gap-3 border-b px-3 py-2 md:px-4 md:py-3">
             <div className="grid gap-1">
               <DialogPrimitive.Title className="text-base font-semibold">{title}</DialogPrimitive.Title>
               {description && <div className="text-sm text-muted-foreground">{description}</div>}
             </div>
-            <DialogPrimitive.Close asChild><Button variant="ghost" size="icon" className="-mt-1 -mr-2" aria-label="Close"><X /></Button></DialogPrimitive.Close>
+            <DialogPrimitive.Close asChild><Button variant="ghost" size="icon" className="-mr-1.5 md:-mt-1 md:-mr-2" aria-label="Close"><X /></Button></DialogPrimitive.Close>
           </div>
-          {children && <div className="min-h-0 overflow-y-auto px-4 py-4">{children}</div>}
-          {footer && <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{footer}</div>}
+          {children && <div className={cn('min-h-0 overflow-y-auto px-3 py-3 md:px-4 md:py-4', !footer && 'max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>{children}</div>}
+          {footer && <div className="flex flex-wrap justify-end gap-2 border-t px-3 py-2.5 max-sm:pb-[max(0.625rem,env(safe-area-inset-bottom))] md:px-4 md:py-3">{footer}</div>}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

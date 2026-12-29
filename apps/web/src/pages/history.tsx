@@ -35,7 +35,7 @@ function Activity() {
         {rows.length ? <Card><ul>{rows.map((entry) => {
           const to = activityLink(entry)
           return (
-            <li key={entry.id} className="flex flex-wrap justify-between gap-x-4 border-b px-4 py-2.5 last:border-b-0">
+            <li key={entry.id} className="flex flex-wrap justify-between gap-x-4 border-b px-3 py-1.5 last:border-b-0 md:px-4 md:py-2.5">
               {to ? <Link to={to} className="min-w-0 truncate hover:underline">{describeActivity(entry)}</Link> : <span className="min-w-0 truncate">{describeActivity(entry)}</span>}
               <span className="text-xs text-muted-foreground">{{ owner: 'You', worker: 'Machine', system: 'Automatic' }[entry.actor_type ?? 'system']}, {formatDateTime(entry.created_at, zone)}</span>
             </li>

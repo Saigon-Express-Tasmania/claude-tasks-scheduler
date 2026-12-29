@@ -39,7 +39,7 @@ Log in to Netlify, open [app.netlify.com/drop](https://app.netlify.com/drop) and
 ## After the first deploy
 
 1. Enter the site's address in Supabase under [**URL Configuration**](SUPABASE_SETUP.md#3-configure-sign-in).
-2. Open the site on your phone, log in, and install it: **Share > Add to Home Screen** in Safari, or **Install app** in Chrome.
+2. Open the site on your phone, log in, and install it: **Share > Add to Home Screen** in Safari, or **Install app** in Chrome. For Android there is also [an app](ANDROID_APP.md).
 3. Open a direct link such as `https://YOUR-SITE.netlify.app/queues`. It must show the queues, not a "not found" page.
 
 ## Custom domains

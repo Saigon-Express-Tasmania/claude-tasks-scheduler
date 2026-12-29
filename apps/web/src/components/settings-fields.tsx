@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import type { Project, TaskSettings } from '@/lib/types'
 import { humanize } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { Combobox } from './ui/combobox'
 import { Field, Input, Select } from './ui/form'
 
@@ -36,6 +37,9 @@ export const EffortSelect = ({ value, onChange, fallback, ...props }: Setting & 
   </Select>
 )
 
+/** On phones only short numbers share a row. */
+export const SETTINGS_GRID = 'grid grid-cols-2 gap-3 max-sm:[&>:not(:has(>input[type=number]))]:col-span-2 md:gap-4'
+
 export const ModelField = (props: Setting) => (
   <Field label="Model" hint="A short name such as opus always means the latest version."><ModelSelect live {...props} /></Field>
 )
@@ -45,7 +49,7 @@ export function TaskSettingsFields({ value, onChange, project, inQueue }:
   const profile = value.permission_profile ?? project?.default_permission_profile
   const byProject = (text: string | number | null | undefined) => `Project default${text ? ` (${text})` : ''}`
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+    <div className={cn(SETTINGS_GRID, 'lg:grid-cols-1 xl:grid-cols-2')}>
       <ModelField value={value.model} onChange={(model) => onChange({ model })} fallback={byProject(project?.default_model ?? 'Claude default')} />
       <Field label="Reasoning effort">
         <EffortSelect value={value.effort} onChange={(effort) => onChange({ effort })} fallback={byProject(project?.default_effort ?? 'Claude default')} />

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Empty, Loaded, Loading, Page, Section } from '@/components/common'
 import { useConfirm } from '@/components/confirm'
-import { EffortSelect, GIT_MODES, ModelField, PROFILES } from '@/components/settings-fields'
+import { EffortSelect, GIT_MODES, ModelField, PROFILES, SETTINGS_GRID } from '@/components/settings-fields'
 import { Button } from '@/components/ui/button'
 import { Field, Input, Select, SwitchField, Textarea } from '@/components/ui/form'
 import { useUserId } from '@/lib/auth'
@@ -62,9 +62,9 @@ function Form({ project, workers }: { project?: Project; workers: Worker[] }) {
       {project && <Button variant="outline" asChild><Link to={`/tasks?project=${project.id}`}>Tasks</Link></Button>}
       <Button disabled={!form.name.trim() || !path.startsWith('/') || save.isPending} onClick={() => save.mutate({}, { onSuccess: () => navigate('/projects') })}>{project ? 'Save' : 'Create project'}</Button>
     </>}>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <Section title="Location">
-          <Card className="grid gap-4 p-4">
+          <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
             <Field label="Name"><Input value={form.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Space Miner" /></Field>
             <Field label="Machine"><Select value={form.worker_id} onChange={(e) => set({ worker_id: e.target.value })}>{workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field>
             <Field label="Directory on the machine" hint={path && worker?.hostname && !listed
@@ -78,7 +78,7 @@ function Form({ project, workers }: { project?: Project; workers: Worker[] }) {
           </Card>
         </Section>
         <Section title="Defaults for tasks">
-          <Card className="grid gap-4 p-4 sm:grid-cols-2">
+          <Card className={`${SETTINGS_GRID} p-3 md:p-4`}>
             <ModelField value={form.default_model} onChange={(default_model) => set({ default_model })} fallback="Claude default" />
             <Field label="Reasoning effort"><EffortSelect value={form.default_effort} onChange={(default_effort) => set({ default_effort })} fallback="Claude default" /></Field>
             <Field label="Permissions" hint={fullAccess ? { ...FULL_ACCESS_HINTS, automatic: PROFILES.automatic.hint }[form.default_permission_profile] : PROFILES[form.default_permission_profile].hint} className="sm:col-span-2">
@@ -95,7 +95,7 @@ function Form({ project, workers }: { project?: Project; workers: Worker[] }) {
           </Card>
         </Section>
         <Section title="Verification and safety">
-          <Card className="grid gap-4 p-4">
+          <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
             <Field label="Test command" hint={`Runs after every task without a shell. ${fullAccess ? 'This machine allows every command.' : 'The exact command must be allowlisted on the machine.'}`}><Input value={form.test_command ?? ''} onChange={(e) => set({ test_command: e.target.value || null })} placeholder="npm test" className="font-mono" autoCapitalize="none" spellCheck={false} /></Field>
             <SwitchField label="Run tests after each task" hint="A task counts as completed only if they pass." checked={form.run_tests} disabled={!form.test_command} onChange={(run_tests) => set({ run_tests })} />
             <Field label="Git protection" hint={{ off: 'Changes are not recorded.', record: 'Records the branch, commit and changed files.', branch: 'Each task works on its own branch. Your changes are carried along.' }[form.git_checkpoint]}>
@@ -106,7 +106,7 @@ function Form({ project, workers }: { project?: Project; workers: Worker[] }) {
           </Card>
         </Section>
         <Section title="Project instructions">
-          <Card className="grid gap-3 p-4">
+          <Card className="grid gap-3 p-3 md:p-4">
             <Field label="Added to every task of this project"><Textarea className="min-h-48 font-mono text-xs" value={form.instructions} maxLength={20000} onChange={(e) => set({ instructions: e.target.value })} placeholder="Godot 4 project. Run the headless tests with ./run-tests.sh." /></Field>
           </Card>
           {project && (

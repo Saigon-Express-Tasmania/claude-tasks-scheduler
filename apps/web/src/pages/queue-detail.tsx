@@ -91,7 +91,7 @@ function Detail({ queue }: { queue: QueueOverview }) {
         </Notice>
       )}
       {queue.status === 'active' && !queue.running && !notBefore && <NextTask queue={queue} />}
-      <Card className="grid gap-4 p-4">
+      <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
         <QueueTrack queue={queue} />
         <Facts items={[
           ['Progress', `${queue.completed} of ${queue.total} completed`],

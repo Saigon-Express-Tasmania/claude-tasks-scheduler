@@ -1,0 +1,52 @@
+apply plugin: 'com.android.application'
+
+// Created by scripts/android.mjs. Without it, the release build stays unsigned.
+def signingFile = new File(System.getProperty('user.home'), '.config/claude-scheduler-android/signing.properties')
+def signing = new Properties()
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace = "app.claudescheduler.dashboard"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "app.claudescheduler.dashboard"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode((project.findProperty('appVersionCode') ?: '1') as int)
+        versionName((project.findProperty('appVersionName') ?: 'dev') as String)
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (signingFile.exists()) {
+            release {
+                storeFile new File(signingFile.parentFile, 'release.p12')
+                storePassword signing['password']
+                keyAlias 'scheduler'
+                keyPassword signing['password']
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug' // can be installed next to the real app
+        }
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$rootProject.ext.androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$rootProject.ext.androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$rootProject.ext.coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+}
+
+apply from: 'capacitor.build.gradle'

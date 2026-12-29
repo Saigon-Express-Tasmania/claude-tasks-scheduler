@@ -65,7 +65,8 @@ export function toMarkdown(task: ImportedPrompt): string {
 export const fileName = (title: string) =>
   `${title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'prompt'}.md`
 
-export function download(name: string, text: string, type = 'text/markdown'): void {
+export async function download(name: string, text: string, type = 'text/markdown') {
+  if (__IN_APP__) return (await import('./android')).shareFile(name, text)
   const url = URL.createObjectURL(new Blob([text], { type }))
   const link = Object.assign(document.createElement('a'), { href: url, download: name })
   link.click()

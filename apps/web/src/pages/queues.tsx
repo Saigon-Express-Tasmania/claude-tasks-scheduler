@@ -47,7 +47,7 @@ export function QueueForm({ queue, onClose, projectId }: { queue?: QueueOverview
       <Button variant="outline" onClick={onClose}>Go back</Button>
       <Button disabled={!form.name.trim() || !project || startInvalid || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: (id) => { onClose(); if (!queue) navigate(`/queues/${id}`) } })}>{queue ? 'Save' : 'Create queue'}</Button>
     </>}>
-      <div className="grid gap-4">
+      <div className="grid gap-3 md:gap-4">
         <Field label="Name"><Input autoFocus value={form.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} placeholder="Holiday sprint" /></Field>
         <Field label="Project" hint={queue?.total ? 'A queue that has tasks stays in its project.' : 'Queues of different projects run side by side. Queues of one project take turns.'}>
           <Select value={project} disabled={Boolean(queue?.total)} onChange={(e) => set({ project_id: e.target.value })}>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
@@ -69,7 +69,7 @@ export function QueueForm({ queue, onClose, projectId }: { queue?: QueueOverview
         )}
         <SwitchField label="Only run during a daily window" checked={form.window_start !== null} onChange={(on) => set(on ? { window_start: '22:00', window_end: '07:00' } : { window_start: null, window_end: null })} />
         {form.window_start !== null && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3 md:gap-4">
             <Field label="From"><Input type="time" value={form.window_start} onChange={(e) => set({ window_start: e.target.value || '00:00' })} /></Field>
             <Field label="Until"><Input type="time" value={form.window_end ?? ''} onChange={(e) => set({ window_end: e.target.value || '00:00' })} /></Field>
           </div>

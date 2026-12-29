@@ -82,7 +82,7 @@ function AnswerForm({ question, answer, onChange }: { question: Question; answer
     onChange({ ...answer, other: false, choices: labels.filter((l) => chosen.includes(l)) })
   }
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-3 md:gap-4">
       <p id={id} ref={heading} tabIndex={-1} className="text-base leading-snug font-medium whitespace-pre-wrap outline-none">{question.question}</p>
       {labels.length > 0 && (
         <div role={several ? 'group' : 'radiogroup'} aria-labelledby={id} className="grid gap-2">
@@ -136,7 +136,7 @@ export function QuestionList({ questions, showTask = true }: { questions: readon
       {groups.map((group) => (
         <li key={group[0].id}>
           <Card>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b px-4 py-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b px-3 py-2 md:px-4 md:py-2.5">
               {showTask ? <Link to={`/tasks/${group[0].task_id}`} className="max-w-full truncate font-medium hover:underline">{group[0].task_title}</Link>
                 : <span className="font-medium">Attempt {group[0].attempt_number}</span>}
               <span className="text-xs text-muted-foreground">{[showTask && group[0].project_name, showTask && group[0].queue_name, `Asked ${formatDateTime(group[0].created_at, zone)}`].filter(Boolean).join(' · ')}</span>
@@ -156,7 +156,7 @@ export function QuestionRows({ questions }: { questions: readonly Question[] }) 
       {[...questions].sort((a, b) => a.position - b.position).map((question) => (
         <li key={question.id}>
           {question.status !== 'open' ? <Settled question={question} /> : (
-            <button type="button" onClick={() => answer(question)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-raised">
+            <button type="button" onClick={() => answer(question)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left md:px-4 md:py-3 hover:bg-raised">
               <MessageCircleQuestionMark className="size-4 shrink-0 text-hold" aria-hidden />
               <span className="line-clamp-3 min-w-0 flex-1">{question.question}</span>
               <span className="text-xs font-medium underline underline-offset-2">Answer</span>
@@ -174,7 +174,7 @@ function Settled({ question }: { question: Question }) {
   const answered = question.status === 'answered'
   const Icon = answered ? Check : CircleSlash
   return (
-    <div className="flex items-start gap-3 px-4 py-3">
+    <div className="flex items-start gap-3 px-3 py-2.5 md:px-4 md:py-3">
       <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
       <div className="grid min-w-0 flex-1 gap-1">
         <p className="text-muted-foreground">{question.question}</p>

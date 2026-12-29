@@ -4,12 +4,12 @@ import { cn } from '@/lib/utils'
 
 const control = 'w-full min-w-0 rounded-md border bg-background px-3 text-sm placeholder:text-muted-foreground/70 disabled:opacity-60 aria-invalid:border-bad'
 
-export const Input = ({ className, ...props }: ComponentProps<'input'>) => <input className={cn(control, 'h-10 md:h-9', className)} {...props} />
+export const Input = ({ className, ...props }: ComponentProps<'input'>) => <input className={cn(control, 'h-9', className)} {...props} />
 export const Textarea = ({ className, ...props }: ComponentProps<'textarea'>) =>
   <textarea className={cn(control, 'min-h-20 py-2 leading-relaxed', className)} {...props} />
 /** The native control gives phones their own comfortable picker. */
 export const Select = ({ className, ...props }: ComponentProps<'select'>) =>
-  <select className={cn(control, 'h-10 pr-8 md:h-9', className)} {...props} />
+  <select className={cn(control, 'h-9 pr-8', className)} {...props} />
 
 /** The label around it is large enough for a thumb. */
 export const Checkbox = ({ className, children, ...props }: Omit<ComponentProps<'input'>, 'type'>) => (

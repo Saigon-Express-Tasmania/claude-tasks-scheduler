@@ -5,6 +5,7 @@ Schedules prompts and supervises Claude Code on the owner's computers. Static Re
 ## Commands
 
 - Web (`apps/web`): `npm run typecheck`, `npm test`, `npm run e2e`, `npm run build`
+- Android app (`apps/web`): `npm run android`, with `-- --install` for a connected phone. See docs/ANDROID_APP.md.
 - Worker and database (`worker`): `.venv/bin/python -m pytest -n 6`, or one file such as `tests/test_database.py`
 - Database tests need `npm ci` in `tests/local-stack` once
 - `REAL_CLAUDE_SMOKE_TEST=1` uses the owner's Claude subscription. Never set it without being asked.
@@ -32,4 +33,6 @@ Schedules prompts and supervises Claude Code on the owner's computers. Static Re
 - `apps/web/src/components/task-list.tsx`: the one list of tasks for all pages. Running and attention first, see `lib/task-groups.ts`.
 - `apps/web/src/components/questions.tsx`: the one popup for answering Claude. `useAnswer()` opens it from any page.
 - `apps/web/src/components/settings-fields.tsx`: the suggested models. Update `MODELS` when new ones are released.
+- `apps/web/src/lib/android.ts`: everything that only the Android app does. `__IN_APP__` is true in its build.
+- `apps/web/scripts/`: build of the Android app and its icon. `apps/web/android/` is the native project.
 - `apps/web/src/index.css`: colours. Colour means state, so do not use it as decoration.

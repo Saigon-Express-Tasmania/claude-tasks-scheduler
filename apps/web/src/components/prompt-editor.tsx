@@ -1,5 +1,4 @@
 import { type ReactNode, Suspense, lazy, useRef, useState } from 'react'
-import { cn } from '@/lib/utils'
 import { Loading } from './common'
 import { Button } from './ui/button'
 import { Tabs } from './ui/tabs'
@@ -29,14 +28,14 @@ export function PromptEditor({ value, onChange, status, readOnly }: { value: str
         <>
           <textarea ref={input} value={value} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} aria-label="Prompt" spellCheck
             placeholder="Describe the task in Markdown. Say what done looks like and how to verify it."
-            className="min-h-[50dvh] w-full resize-y bg-transparent px-4 py-3 font-mono text-[0.8125rem] leading-6 outline-none md:min-h-[60dvh]" />
+            className="min-h-[38dvh] w-full resize-y bg-transparent px-3 py-2.5 font-mono text-[0.8125rem] leading-6 outline-none md:min-h-[60dvh] md:px-4 md:py-3" />
           <div className="flex items-center gap-1.5 overflow-x-auto border-t px-2 py-1.5">
             <span className="shrink-0 pl-1 text-xs text-muted-foreground">Insert</span>
             {VARIABLES.map((name) => <Button key={name} variant="ghost" size="sm" className="font-mono font-normal" onClick={() => insert(name)}>{`{{${name}}}`}</Button>)}
           </div>
         </>
       ) : (
-        <div className={cn('min-h-[50dvh] px-4 py-3 md:min-h-[60dvh]')}>
+        <div className="min-h-[38dvh] px-3 py-2.5 md:min-h-[60dvh] md:px-4 md:py-3">
           {value.trim() ? <Suspense fallback={<Loading />}><Markdown text={value} /></Suspense> : <p className="text-muted-foreground">Nothing to preview yet.</p>}
         </div>
       )}

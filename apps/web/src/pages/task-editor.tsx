@@ -212,14 +212,14 @@ function Editor({ task, initial }: { task: Task | undefined; initial: Values }) 
           </div>
         </Notice>
       )}
-      <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <div className="grid min-w-0 content-start gap-4">
+      <div className="grid min-w-0 gap-4 md:gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_25rem]">
+        <div className="grid min-w-0 content-start gap-3 md:gap-4">
           <Field label="Title"><Input value={values.title} maxLength={300} onChange={(e) => set({ title: e.target.value })} placeholder="Add touch controls" /></Field>
           <PromptEditor value={values.prompt} onChange={(prompt) => set({ prompt })} status={state} />
         </div>
-        <div className="grid min-w-0 content-start gap-5">
+        <div className="grid min-w-0 content-start gap-4 md:gap-5">
           <Section title="Where it runs">
-            <Card className="grid gap-4 p-4">
+            <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
               <Field label="Project">
                 <Select value={values.project_id} onChange={(e) => place(e.target.value, null)}>
                   {projects.filter((p) => p.status === 'active' || p.id === values.project_id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -241,10 +241,10 @@ function Editor({ task, initial }: { task: Task | undefined; initial: Values }) 
             </Card>
           </Section>
           <Section title="How it runs">
-            <Card className="p-4"><TaskSettingsFields value={values} onChange={set} project={project} inQueue={Boolean(values.queue_id)} /></Card>
+            <Card className="p-3 md:p-4"><TaskSettingsFields value={values} onChange={set} project={project} inQueue={Boolean(values.queue_id)} /></Card>
           </Section>
           <Section title="Organise">
-            <Card className="grid gap-4 p-4">
+            <Card className="grid gap-3 md:gap-4 p-3 md:p-4">
               <Field label="Category"><Input value={values.category} maxLength={100} onChange={(e) => set({ category: e.target.value })} /></Field>
               <Field label="Tags" hint="Separate tags with commas."><Input value={values.tags} onChange={(e) => set({ tags: e.target.value })} /></Field>
               <Field label="Priority" hint="Higher runs first among tasks that are ready.">

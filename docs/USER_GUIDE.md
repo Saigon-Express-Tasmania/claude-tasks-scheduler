@@ -112,7 +112,7 @@ If the queue skips failed tasks, it goes on without your answer. The question st
 Every page shows tasks in the same list, with project, queue, status, duration, attempts, model, effort and the time that matters.
 
 - **Running tasks come first, then those that need attention, then the rest.** In **Tasks** this holds across all pages of **All**. In a queue, waiting tasks follow in the order in which they run, and finished ones are at the end. **History** and **Schedule** stay in the order of time.
-- **Model** and **Effort** can be changed right in the list, as long as the task is not running or completed. A task that has failed uses the new values in its next attempt.
+- **Model** and **Effort** can be changed right in the list, as long as the task is not running or completed. A task that has failed uses the new values in its next attempt. On a phone, open the task and tap **Settings and details**.
 - **Model** suggests the current Claude models and takes any other name you type. A short name such as `opus` always means the latest version, and a full name such as `claude-opus-5-6` stays with that one.
 - On the page of a task you can change its title, model, effort, permissions, priority, category and tags in place. Prompt, project, queue and limits are under **Edit**.
 

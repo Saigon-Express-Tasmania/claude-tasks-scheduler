@@ -49,7 +49,7 @@ export function ImportDialog({ onClose, queue }: { onClose: () => void; queue?: 
           Import {prompts.length || ''} {prompts.length === 1 ? 'prompt' : 'prompts'}
         </Button>
       </>}>
-      <div className="grid gap-4">
+      <div className="grid gap-3 md:gap-4">
         <input ref={files} type="file" multiple accept=".md,.markdown,.txt,text/markdown,text/plain" className="sr-only" aria-label="Markdown files" onChange={(e) => read(e.target.files)} />
         <Button variant="outline" className="w-full" onClick={() => files.current?.click()}><FileUp />{prompts.length ? 'Add more files' : 'Choose files'}</Button>
         {prompts.length > 0 && (
@@ -66,7 +66,7 @@ export function ImportDialog({ onClose, queue }: { onClose: () => void; queue?: 
           </ol>
         )}
         {!queue && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 md:gap-4 sm:grid-cols-2">
             <Field label="Project"><Select value={chosenProject} onChange={(e) => { setProject(e.target.value); setTarget('new') }}>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
             <Field label="Queue">
               <Select value={target} onChange={(e) => setTarget(e.target.value)}>

@@ -1,0 +1,8 @@
+// @capacitor/filesystem is compiled with exactly Java 21. Gradle downloads it once if this computer has none.
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+include ':app'
+
+apply from: 'capacitor.settings.gradle'

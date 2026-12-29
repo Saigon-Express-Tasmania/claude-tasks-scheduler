@@ -1,14 +1,13 @@
-import { CalendarClock, CloudOff, FileText, FolderGit2, History, LayoutDashboard, ListChecks, ListOrdered, LogOut, type LucideIcon, Menu,
-  MessageCircleQuestionMark, Monitor, RefreshCw, Settings } from 'lucide-react'
-import { Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { CalendarClock, FileText, FolderGit2, History, LayoutDashboard, ListChecks, ListOrdered, LogOut, type LucideIcon, Menu,
+  MessageCircleQuestionMark, Monitor, Settings } from 'lucide-react'
+import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { signOut } from '@/lib/auth'
-import { formatAgo } from '@/lib/format'
-import { useOpenQuestions, useSettings, useSyncState } from '@/lib/query'
-import { useNow } from '@/lib/use-now'
+import { useOpenQuestions, useSettings } from '@/lib/query'
 import { cn } from '@/lib/utils'
 import { Loading } from './common'
 import { AnswerProvider } from './questions'
+import { SyncStatus } from './sync-status'
 import { Dialog } from './ui/overlay'
 
 const NAVIGATION: { to: string; label: string; icon: LucideIcon; phone?: boolean }[] = [
@@ -23,26 +22,6 @@ const NAVIGATION: { to: string; label: string; icon: LucideIcon; phone?: boolean
   { to: '/history', label: 'History', icon: History },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
-
-const onlineStore = (notify: () => void) => {
-  window.addEventListener('online', notify)
-  window.addEventListener('offline', notify)
-  return () => { window.removeEventListener('online', notify); window.removeEventListener('offline', notify) }
-}
-
-function SyncStatus() {
-  const online = useSyncExternalStore(onlineStore, () => navigator.onLine)
-  const { lastSync, failing } = useSyncState()
-  const now = useNow(5000)
-  const problem = !online || failing
-  return (
-    <span role="status" className={cn('inline-flex items-center gap-1.5 text-xs text-muted-foreground', problem && 'text-waiting')}>
-      {problem ? <CloudOff className="size-3.5" /> : <RefreshCw className="size-3.5" />}
-      {!online ? `Offline. Data from ${formatAgo(lastSync, now)}` : failing ? `Reconnecting. Data from ${formatAgo(lastSync, now)}`
-        : lastSync ? `Synced ${formatAgo(lastSync, now)}` : 'Connecting'}
-    </span>
-  )
-}
 
 /** How many questions wait for you. */
 function OpenCount({ to, className }: { to: string; className: string }) {
@@ -65,6 +44,7 @@ export function useTheme() {
       const resolved = chosen === 'system' ? (media.matches ? 'light' : 'dark') : chosen
       document.documentElement.dataset.theme = resolved
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'light' ? '#f5f7fa' : '#151a24')
+      if (__IN_APP__) void import('@/lib/android').then((app) => app.matchSystemBars(resolved === 'light' ? 'light' : 'dark'))
     }
     apply()
     media.addEventListener('change', apply)
@@ -80,8 +60,10 @@ export function Layout() {
   const more = NAVIGATION.filter((item) => !item.phone)
 
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[13rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-4 border-r p-3 md:flex">
+    <div className="min-h-dvh pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:grid md:grid-cols-[13rem_minmax(0,1fr)]">
+      {/* An installed app reaches behind the clock and the camera. Nothing may scroll through there. */}
+      <div aria-hidden className="fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-background" />
+      <aside className="sticky top-[env(safe-area-inset-top)] hidden h-[calc(100dvh-env(safe-area-inset-top))] flex-col gap-4 overflow-y-auto border-r p-3 md:flex">
         <p className="px-2.5 pt-2 font-semibold">Claude Scheduler</p>
         <nav aria-label="Main" className="grid gap-0.5">
           {NAVIGATION.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to === '/'} className={linkClass}><Icon className="size-4" />{label}<OpenCount to={to} className="ml-auto text-xs" /></NavLink>)}
@@ -92,20 +74,17 @@ export function Layout() {
         </div>
       </aside>
 
-      <div className="min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0">
-        <div className="flex h-10 items-center justify-between border-b px-4 pt-[env(safe-area-inset-top)] md:hidden">
-          <span className="text-xs font-semibold">Claude Scheduler</span><SyncStatus />
-        </div>
+      <div className="min-w-0 pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-[env(safe-area-inset-bottom)]">
         <AnswerProvider><main><Suspense fallback={<div className="px-4"><Loading /></div>}><Outlet /></Suspense></main></AnswerProvider>
       </div>
 
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
         {NAVIGATION.filter((item) => item.phone).map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cn('relative grid h-16 place-content-center justify-items-center gap-1 text-[0.6875rem] text-muted-foreground', isActive && 'font-medium text-foreground')}>
-            <Icon className="size-5" />{label}<OpenCount to={to} className="absolute top-1.5 left-1/2 ml-1 min-w-4 px-1 text-[0.625rem] leading-4" />
+          <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => cn('relative grid h-13 place-content-center justify-items-center gap-0.5 text-[0.6875rem] leading-4 text-muted-foreground', isActive && 'font-medium text-foreground')}>
+            <Icon className="size-5" />{label}<OpenCount to={to} className="absolute top-1 left-1/2 ml-1 min-w-4 px-1 text-[0.625rem] leading-4" />
           </NavLink>
         ))}
-        <button type="button" onClick={() => setMenu(true)} className={cn('grid h-16 place-content-center justify-items-center gap-1 text-[0.6875rem] text-muted-foreground', more.some((i) => pathname.startsWith(i.to)) && 'font-medium text-foreground')}>
+        <button type="button" onClick={() => setMenu(true)} className={cn('grid h-13 place-content-center justify-items-center gap-0.5 text-[0.6875rem] leading-4 text-muted-foreground', more.some((i) => pathname.startsWith(i.to)) && 'font-medium text-foreground')}>
           <Menu className="size-5" />More
         </button>
       </nav>

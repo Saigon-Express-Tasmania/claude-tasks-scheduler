@@ -55,7 +55,7 @@ Each project keeps its permission profile. New projects start with Restricted, s
 | --- | --- |
 | Supabase | Prompts, instructions, Claude's questions and your answers, shortened logs, result summaries, names of changed files, the end of the test output, hostname, directory paths, load of the computer |
 | Your computer | Complete logs, the worker's credentials (readable only by you), Claude's login, your source code |
-| Your phone or browser | Your session, unsaved prompts and answers, the page itself. No tasks or logs are cached for offline use. Logging out deletes unsaved text. |
+| Your phone or browser | Your session, unsaved prompts and answers, the page itself. No tasks or logs are cached for offline use. Logging out deletes unsaved text. The Android app also keeps the last exported file until it is started again, and Android does not back up any of this. |
 | Telegram, if enabled | Task titles, questions and short results |
 
 Before anything leaves the computer, the worker replaces its own credentials and common forms of tokens, keys and passwords with `[REDACTED]`. This is a safety net, not a guarantee. Do not put secrets into prompts or answers, even if Claude asks for one, and set `tool_output_chars = 0` in `config.toml` if tool output should stay local.

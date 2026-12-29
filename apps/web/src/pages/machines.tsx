@@ -24,7 +24,7 @@ function RegisterDialog({ onClose, worker }: { onClose: () => void; worker?: Wor
       <Button variant="outline" onClick={onClose}>Go back</Button>
       <Button disabled={!name.trim() || !email.includes('@') || register.isPending} onClick={() => register.mutate(undefined, { onSuccess: onClose })}>{worker ? 'Assign' : 'Register'}</Button>
     </>}>
-      <div className="grid gap-4">
+      <div className="grid gap-3 md:gap-4">
         <ol className="grid list-decimal gap-1.5 pl-5 text-muted-foreground">
           <li>In Supabase, open Authentication, then Users, and add a user for this machine with its own email and a long random password.</li>
           <li>Enter that email here. It gives the account worker access only.</li>
@@ -119,7 +119,7 @@ function Detail({ worker: w }: { worker: Worker }) {
       </>}>
       {w.status_reason && w.status_reason !== 'manual' && w.status !== 'revoked' && <Notice tone="hold"><p className="font-medium">{PAUSE_REASONS[w.status_reason] ?? humanize(w.status_reason)}</p><p className="mt-0.5 text-muted-foreground">Run <code className="font-mono text-xs">claude auth login</code> on the machine, then resume it.</p></Notice>}
       {limited && <Notice><p className="font-medium">Claude usage limit until {formatDateTime(w.usage_limited_until, zone)}</p><p className="mt-0.5 text-muted-foreground">Tasks continue by themselves after that.</p></Notice>}
-      <Card className="p-4">
+      <Card className="p-3 md:p-4">
         <Facts items={[
           ['Hostname', w.hostname], ['Operating system', w.os], ['Worker version', w.worker_version], ['Claude Code version', w.claude_version],
           ...metrics(w),
@@ -128,19 +128,19 @@ function Detail({ worker: w }: { worker: Worker }) {
       <Section title="Running now" action={<SelectionBar compact selection={selection} actions={TASK_ACTIONS} />}>
         <Loaded query={tasks}>{() => running.length ? <TaskList><TaskRows tasks={running} selection={selection} /></TaskList> : <p className="text-muted-foreground">Nothing is running.</p>}</Loaded>
       </Section>
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <Section title="Recent runs">
           <Loaded query={history}>{({ attempts }) => attempts.length ? <Card><ul>{attempts.map((a) => (
-            <li key={a.id} className="border-b last:border-b-0"><Link to={`/tasks/${a.task_id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-raised">
+            <li key={a.id} className="border-b last:border-b-0"><Link to={`/tasks/${a.task_id}`} className="flex items-center gap-3 px-3 py-1.5 hover:bg-raised md:px-4 md:py-2.5">
               <span className="min-w-0 flex-1"><span className="block truncate">{a.title}</span><span className="text-xs text-muted-foreground">{formatDateTime(a.started_at, zone)}, attempt {a.attempt_number}</span></span>
               <span className="shrink-0 text-right text-xs"><span className={{ completed: 'text-good', failed: 'text-bad', running: 'text-running', interrupted: 'text-hold' }[a.status]}>{humanize(a.status)}</span><span className="block text-muted-foreground tabular">{formatDuration(a.duration_ms)}</span></span>
             </Link></li>
           ))}</ul></Card> : <p className="text-muted-foreground">Nothing has run here yet.</p>}</Loaded>
         </Section>
-        <div className="grid content-start gap-5">
+        <div className="grid content-start gap-4 md:gap-5">
           <Section title="Remote commands">
             <Loaded query={history}>{({ commands }) => commands.length ? <Card><ul>{commands.map((c) => (
-              <li key={c.id} className="grid gap-0.5 border-b px-4 py-2.5 last:border-b-0">
+              <li key={c.id} className="grid gap-0.5 border-b px-3 py-1.5 last:border-b-0 md:px-4 md:py-2.5">
                 <span className="flex justify-between gap-3"><span>{humanize(c.command)}</span><span className="text-xs text-muted-foreground">{c.status === 'pending' ? 'Not delivered yet' : humanize(c.status)}</span></span>
                 <span className="text-xs text-muted-foreground">Sent {formatDateTime(c.created_at, zone)}{c.acknowledged_at && `, confirmed after ${formatDuration(Date.parse(c.acknowledged_at) - Date.parse(c.created_at))}`}{c.result_message && `. ${c.result_message}`}</span>
               </li>

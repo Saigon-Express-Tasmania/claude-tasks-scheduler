@@ -25,7 +25,8 @@ export function Login() {
     event.preventDefault()
     setState({ busy: true })
     if (reset) {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${location.origin}/reset-password` })
+      // No link can lead into the app. Without an address, Supabase uses its Site URL, which is the dashboard on the web.
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), __IN_APP__ ? {} : { redirectTo: `${location.origin}/reset-password` })
       setState(error ? { error: error.message } : { info: 'If this address belongs to an account, an email with a link is on its way.' })
       return
     }

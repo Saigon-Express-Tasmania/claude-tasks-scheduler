@@ -14,7 +14,7 @@ export const buttonVariants = cva(
         destructive: 'border border-bad/50 text-bad hover:bg-bad/10',
       },
       size: {
-        default: 'h-10 px-3.5 text-sm md:h-9',
+        default: 'h-9 px-3 text-sm md:px-3.5',
         sm: 'h-9 px-2.5 text-xs md:h-8',
         icon: 'size-10 md:size-9',
       },

@@ -14,7 +14,7 @@ export function QueueCard({ queue, leading }: { leading?: ReactNode; queue: Pick
   return (
     <div className="flex min-w-0 items-start rounded-lg border bg-card transition-colors hover:border-muted-foreground/50">
       {leading}
-      <Link to={`/queues/${queue.id}`} className={cn('grid min-w-0 flex-1 gap-2.5 p-3.5', leading && 'pl-0')}>
+      <Link to={`/queues/${queue.id}`} className={cn('grid min-w-0 flex-1 gap-1.5 p-2.5 md:gap-2.5 md:p-3.5', leading && 'pl-0')}>
         <span className="flex items-center justify-between gap-3"><span className="truncate font-medium">{queue.name}</span><QueueBadge queue={queue} /></span>
         <QueueTrack queue={queue} />
         <span className="flex justify-between gap-3 text-xs text-muted-foreground"><span className="truncate">{note}</span><span className="shrink-0 tabular">{queue.completed}/{queue.total}</span></span>
