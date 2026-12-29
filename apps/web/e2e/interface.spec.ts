@@ -558,6 +558,44 @@ test('finished tasks can be archived, selected ones or all of them', async ({ pa
   await expect(row('Menu')).toHaveCount(0)
 })
 
+test('one task can be queued from its menu without running now', async ({ page, owner, machine }) => {
+  const { rpc, project } = await setUpProject(owner, machine)
+  // The queue is not started, so nothing in it may run on its own.
+  const [{ id: queue }] = await sql(`insert into public.queues (owner_id, project_id, name) values ($1, $2, 'Levels') returning id`, owner.id, project)
+  const task = await addTask(owner, project, 'Jump', 'Do it', { queue_id: queue })
+  const state = async () => (await sql('select status, run_now, scheduled_at from public.tasks where id = $1', task))[0]
+  const queued = { status: 'queued', run_now: false, scheduled_at: null }
+  const menu = page.getByRole('button', { name: 'Actions for Jump' })
+  const item = page.getByRole('menuitem', { name: 'Queue', exact: true })
+  const choose = async () => { await menu.click(); await item.click() }
+  await login(page, owner, '/tasks')
+
+  await choose()
+  await expect(page.getByText('Queued. It waits for its turn, and until the queue is started.')).toBeVisible()
+  expect(await state()).toEqual(queued)
+  // Nothing is left to change, so the command is gone.
+  await menu.click()
+  await expect(page.getByRole('menuitem', { name: 'Run now' })).toBeVisible()
+  await expect(item).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  const row = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'Jump' }) })
+  await rpc('run_task_now', { p_task_id: task })
+  await expect(row.getByText('Run now')).toBeVisible()
+  await choose()
+  await expect.poll(state).toEqual(queued)
+
+  await rpc('queue_task', { p_task_id: task, p_scheduled_at: new Date(Date.now() + 3600_000).toISOString() })
+  await expect(row.getByText('Scheduled')).toBeVisible()
+  await choose()
+  await expect.poll(state).toEqual(queued)
+
+  await rpc('cancel_task', { p_task_id: task })
+  await expect(row.getByText('Cancelled')).toBeVisible()
+  await choose()
+  await expect.poll(state).toEqual(queued)
+})
+
 test('several items can be changed at once on every page', async ({ page, owner, machine }) => {
   const { rpc, project, worker } = await setUpProject(owner, machine)
   const [{ id: other }] = await sql(`insert into public.projects (owner_id, worker_id, name, local_path) values ($1, $2, 'Mars Rover', '/srv/rover') returning id`, owner.id, worker)

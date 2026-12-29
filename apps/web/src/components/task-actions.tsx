@@ -1,4 +1,4 @@
-import { Ban, CalendarClock, Copy, Ellipsis, FileDown, FilePen, Play, RotateCcw, RotateCw, SkipForward, Trash2, Undo2 } from 'lucide-react'
+import { Ban, CalendarClock, Copy, Ellipsis, FileDown, FilePen, ListPlus, Play, RotateCcw, RotateCw, SkipForward, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { deleteRow, isAsking, queryClient, rpc, unwrap, useAction } from '@/lib/query'
@@ -16,6 +16,8 @@ const REOPENABLE: TaskStatus[] = ['cancelled', 'skipped']
 /** Mirrors the transitions the database accepts. */
 export const can = {
   run: (s: TaskStatus) => s === 'draft' || WAITING.includes(s),
+  /** For a queued task only to take back "Run now". Failed tasks are queued by a retry. */
+  queue: (s: TaskStatus, runNow = false) => ['draft', 'scheduled', ...REOPENABLE].includes(s) || (s === 'queued' && runNow),
   schedule: (s: TaskStatus) => ['draft', 'scheduled', 'queued', ...REOPENABLE].includes(s),
   retry: (s: TaskStatus) => [...ATTENTION, ...REOPENABLE, 'retry_wait'].includes(s),
   skip: (s: TaskStatus) => [...ATTENTION, ...WAITING, 'draft'].includes(s),
@@ -38,7 +40,9 @@ export function useTaskActions(task: TaskSummary) {
   const confirm = useConfirm()
   const id = { p_task_id: task.id }
   const run = useAction(() => rpc('run_task_now', id), 'Queued. It starts at the machine’s next check.')
-  const queue = useAction((at: string | null) => rpc('queue_task', { ...id, p_scheduled_at: at }), 'Scheduled')
+  const queue = useAction(() => rpc('queue_task', { ...id, p_scheduled_at: null }),
+    task.queue_id ? 'Queued. It waits for its turn, and until the queue is started.' : 'Queued. It waits until its project is free, and for quiet hours to end.')
+  const schedule = useAction((at: string) => rpc('queue_task', { ...id, p_scheduled_at: at }), 'Scheduled')
   const retry = useAction((fresh: boolean) => rpc('retry_task', { ...id, p_fresh: fresh }), 'Queued for another attempt')
   const skip = useAction(() => rpc('skip_task', id), 'Skipped')
   const cancel = useAction(() => rpc<string>('cancel_task', id),
@@ -48,8 +52,9 @@ export function useTaskActions(task: TaskSummary) {
   const remove = useAction(() => deleteRow('tasks', task.id), 'Deleted')
 
   return {
-    pending: [run, queue, retry, skip, cancel, toDraft, duplicate, remove].some((m) => m.isPending),
-    queue: (at: string | null) => queue.mutate(at),
+    pending: [run, queue, schedule, retry, skip, cancel, toDraft, duplicate, remove].some((m) => m.isPending),
+    queue: () => queue.mutate(),
+    schedule: (at: string) => schedule.mutate(at),
     async retry(fresh = false) {
       const warning = retryWarning([task])
       if (!warning || await confirm({ ...warning, action: 'Retry anyway' })) retry.mutate(fresh)
@@ -98,6 +103,7 @@ export function TaskMenu({ task, onDeleted }: { task: TaskSummary; onDeleted?: (
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${task.title}`} disabled={actions.pending}><Ellipsis /></Button></DropdownMenuTrigger>
         <DropdownMenuContent>
           {can.run(s) && <DropdownMenuItem onSelect={actions.run}><Play />Run now</DropdownMenuItem>}
+          {can.queue(s, task.run_now) && <DropdownMenuItem onSelect={actions.queue}><ListPlus />Queue</DropdownMenuItem>}
           {can.schedule(s) && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />Schedule</DropdownMenuItem>}
           {can.retry(s) && <DropdownMenuItem onSelect={() => actions.retry()}><RotateCw />Retry</DropdownMenuItem>}
           {can.retry(s) && <DropdownMenuItem onSelect={() => actions.retry(true)}><RotateCcw />Retry in a new session</DropdownMenuItem>}
@@ -112,7 +118,7 @@ export function TaskMenu({ task, onDeleted }: { task: TaskSummary; onDeleted?: (
           {s === 'draft' && <DropdownMenuItem destructive onSelect={() => actions.remove(onDeleted)}><Trash2 />Delete draft</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
-      <ScheduleDialog open={scheduling} onOpenChange={setScheduling} title={`Schedule “${task.title}”`} initial={task.scheduled_at} onSubmit={(at) => actions.queue(at)} />
+      <ScheduleDialog open={scheduling} onOpenChange={setScheduling} title={`Schedule “${task.title}”`} initial={task.scheduled_at} onSubmit={actions.schedule} />
     </>
   )
 }

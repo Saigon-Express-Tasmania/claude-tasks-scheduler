@@ -164,6 +164,9 @@ describe('task state', () => {
     expect(allowed('completed')).toEqual([])
     expect(allowed('interrupted')).toEqual(['edit', 'retry', 'skip'])
     expect(allowed('queued')).toEqual(['cancel', 'draft', 'edit', 'run', 'schedule', 'skip'])
+    expect(allowed('scheduled')).toContain('queue')
+    expect(can.queue('queued', true)).toBe(true) // takes back "Run now"
+    expect(can.queue('retry_wait', true)).toBe(false) // the database refuses it
   })
   it('explains waiting in words', () => {
     expect(describeWait({ code: 'earlier_task', title: 'Menus', status: 'failed' }, 'UTC')).toBe('Waiting for “Menus” (Failed)')

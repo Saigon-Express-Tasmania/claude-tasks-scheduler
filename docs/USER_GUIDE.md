@@ -58,6 +58,7 @@ A queue belongs to one project and runs its tasks one after another. Several que
 - Tasks added to a started queue are drafts until you press **Start drafts** or **Queue task**.
 - **Tasks at once** above 1 in a queue gives up its strict order. It has an effect only if you raise it in the project too, and then tasks edit the same files at the same time.
 - **Run now** on one task ignores the queue's order, its schedule and quiet hours. It still respects explicit dependencies and waits while the project has a running task.
+- **Queue** in the menu of one task sets it to Queued without running it now: it waits for its turn, its queue and quiet hours. On a task that is already waiting, it takes back **Run now** or a scheduled date. After a failure, use **Retry** instead.
 
 ## Which Claude session?
 
