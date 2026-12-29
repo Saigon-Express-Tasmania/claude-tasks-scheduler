@@ -1,6 +1,6 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -48,7 +48,8 @@ export async function login(page: Page, account: Account, to = '/') {
 
 /** The real worker process with a simulated Claude, behind a connection that can be cut. */
 export class Machine {
-  readonly dir = mkdtempSync(path.join(tmpdir(), 'scheduler-e2e-'))
+  // The real path, as the worker reports it: on macOS, the temporary directory is behind a link.
+  readonly dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'scheduler-e2e-')))
   readonly game = path.join(this.dir, 'space-miner')
   private process: ChildProcess | null = null
   private proxy: net.Server | null = null

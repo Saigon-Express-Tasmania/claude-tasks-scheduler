@@ -3,7 +3,7 @@
 # On macOS: ~/.local/share/claude-scheduler/current/worker-control.sh restart
 
 [worker]
-# claude_command = "/home/me/.local/bin/claude"   # default: "claude" from PATH
+# claude_command = "/home/me/.local/bin/claude"   # default: "claude" from PATH. On macOS, /home is /Users.
 # full_access = false   # true: every directory, test command and permission profile
 
 [polling]

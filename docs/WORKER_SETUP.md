@@ -16,7 +16,7 @@ claude auth status
 - The project URL, the publishable key, and this computer's [own Supabase account](SUPABASE_SETUP.md#5-create-one-account-per-computer)
 - The computer registered in the dashboard under **Machines > Register machine**, with that account's email
 
-Consider a separate Linux user for unattended work. See [Security](SECURITY.md#permission-profiles).
+Consider a separate user for unattended work. See [Security](SECURITY.md#permission-profiles).
 
 ## Install
 

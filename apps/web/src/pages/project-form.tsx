@@ -70,7 +70,7 @@ function Form({ project, workers }: { project?: Project; workers: Worker[] }) {
             <Field label="Directory on the machine" hint={path && worker?.hostname && !listed
               ? <span className="text-waiting">Not in this machine’s allowlist. On the machine, run: <code className="font-mono">claude-scheduler-worker add-project {path}</code></span>
               : fullAccess ? 'This machine has full access: any directory its user can write to.' : 'The machine only accepts directories from its own allowlist.'}>
-              <Input value={form.local_path} onChange={(e) => set({ local_path: e.target.value })} list="paths" placeholder="/home/dev/games/space-miner" className="font-mono" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+              <Input value={form.local_path} onChange={(e) => set({ local_path: e.target.value })} list="paths" placeholder={worker?.os?.startsWith('macOS') ? '/Users/dev/games/space-miner' : '/home/dev/games/space-miner'} className="font-mono" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
             </Field>
             <datalist id="paths">{worker?.allowed_paths.filter((p) => p !== '/').map((p) => <option key={p} value={p} />)}</datalist>
             <Field label="Git repository URL" hint="For your reference. The worker never clones or pushes."><Input value={form.git_url ?? ''} onChange={(e) => set({ git_url: e.target.value.trim() || null })} autoCapitalize="none" /></Field>
