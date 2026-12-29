@@ -30,7 +30,7 @@ function parseOne(text: string, fallbackTitle: string): ImportedPrompt {
   return { ...meta, title: (meta.title ?? heading ?? fallbackTitle).slice(0, 300), prompt: body.trim() }
 }
 
-/** One file is one prompt, unless it contains `<!-- task: Title -->` lines. */
+/** One file is one prompt, unless it contains `<!-- task: Title -->` lines. Text above the first of them is a prompt too. */
 export function parseMarkdownFile(name: string, text: string): ImportedPrompt[] {
   const base = name.replace(/\.(md|markdown|txt)$/i, '')
   const clean = text.replace(/^\uFEFF/, '')
@@ -39,8 +39,8 @@ export function parseMarkdownFile(name: string, text: string): ImportedPrompt[] 
     return single.prompt ? [single] : []
   }
   const parts = clean.split(new RegExp(SEPARATOR.source, 'gim'))
-  const prompts: ImportedPrompt[] = []
   // split() with one group yields: before, title, body, title, body, ...
+  const prompts = [parseOne(parts[0], base)].filter((first) => first.prompt)
   for (let i = 1; i < parts.length; i += 2) {
     const parsed = parseOne(parts[i + 1] ?? '', `${base} ${(i + 1) / 2}`)
     if (parsed.prompt) prompts.push({ ...parsed, title: (parts[i]?.trim() || parsed.title).slice(0, 300) })

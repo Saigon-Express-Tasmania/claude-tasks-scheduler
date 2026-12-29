@@ -37,6 +37,7 @@ You need a [Supabase](https://supabase.com) account, a [Netlify](https://www.net
 | | |
 | --- | --- |
 | [User guide](docs/USER_GUIDE.md) | Prompts, queues, schedules, statuses |
+| [Prompt template](docs/PROMPT_TEMPLATE.md) | For other projects: write prompts that can be imported and run unattended |
 | [Android app](docs/ANDROID_APP.md) | Build, install and update it |
 | [Security](docs/SECURITY.md) | Who can do what, permission profiles, what is stored where |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Symptoms and fixes |

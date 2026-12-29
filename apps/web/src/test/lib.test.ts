@@ -72,6 +72,18 @@ describe('Markdown import and export', () => {
     const file = '<!-- task: First -->\nOne\n<!-- task: Second -->\r\nTwo\n<!-- task -->\n# Third\nThree\n'
     expect(parseMarkdownFile('batch.md', file).map((t) => t.title)).toEqual(['First', 'Second', 'Third'])
   })
+  it('keeps the text above the first task line as a task of its own', () => {
+    const guide = readFileSync(path.resolve(import.meta.dirname, '../../../../docs/USER_GUIDE.md'), 'utf8')
+    expect(parseMarkdownFile('batch.md', /^```markdown\n([\s\S]*?)^```$/m.exec(guide)![1])).toEqual([
+      { title: 'Add touch controls', tags: ['input', 'mobile'], model: 'opus', prompt: 'Add touch controls to {{project_name}} ...' },
+      { title: 'Write release notes', prompt: 'Write release notes ...' },
+    ])
+    expect(parseMarkdownFile('batch.md', 'Zero\n<!-- task: First -->\nOne').map((t) => t.title)).toEqual(['batch', 'First'])
+    // Settings or blank lines alone are not a prompt.
+    for (const above of ['\n \n', '---\ntags: a\n---\n\n']) {
+      expect(parseMarkdownFile('batch.md', `${above}<!-- task: First -->\nOne`).map((t) => t.title)).toEqual(['First'])
+    }
+  })
   it('orders files naturally and ignores empty ones', () => {
     const files = ['10-c.md', '2-b.md', '1-a.md'].map((name) => ({ name, text: name }))
     expect(parseMarkdownFiles([...files, { name: '3-empty.md', text: ' \n' }]).map((t) => t.prompt)).toEqual(['1-a.md', '2-b.md', '10-c.md'])
@@ -81,6 +93,17 @@ describe('Markdown import and export', () => {
     const tasks = parseMarkdownFiles(readdirSync(folder).map((name) => ({ name, text: readFileSync(path.join(folder, name), 'utf8') })))
     expect(tasks.map((t) => t.title)).toEqual(['Create the game skeleton', 'Add player movement and scoring', 'Test and polish'])
     expect(tasks.every((t) => t.tags?.[0] === 'sample' && !t.prompt.includes('---'))).toBe(true)
+  })
+  it('imports the template and the example for other projects', () => {
+    const guide = readFileSync(path.resolve(import.meta.dirname, '../../../../docs/PROMPT_TEMPLATE.md'), 'utf8')
+    const tasks = [...guide.matchAll(/^````markdown\n([\s\S]*?)^````$/gm)].flatMap((block) => parseMarkdownFile('x.md', block[1]))
+    expect(tasks.map((t) => t.title)).toEqual(['<Verb and object, for example: Add touch controls>', 'Remember the volume between visits'])
+    for (const task of tasks) {
+      expect(task).toMatchObject({ permission_profile: 'automatic', effort: 'high' })
+      expect(task.tags).toHaveLength(2)
+      expect(task.prompt.startsWith('## Goal')).toBe(true)
+    }
+    expect(tasks[1].prompt).not.toMatch(/<[^>]+>/)
   })
   it('creates safe file names', () => {
     expect(fileName('../../etc/passwd: Größe!')).toBe('etc-passwd-größe.md')
