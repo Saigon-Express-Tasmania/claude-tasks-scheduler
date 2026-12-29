@@ -1,0 +1,1 @@
+../../docs/PROMPT_TEMPLATE.md

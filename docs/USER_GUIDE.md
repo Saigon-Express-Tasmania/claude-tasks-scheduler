@@ -13,7 +13,7 @@ The machine starts the first task at its next check, usually within 30 seconds. 
 ## Writing prompts
 
 - **Say what done looks like and how to verify it.** Claude can [ask you](#questions-from-claude), but then the task stands still until you answer.
-- **For prompts written in other projects,** give Claude there the [prompt template](PROMPT_TEMPLATE.md). It covers tasks that decide for themselves, and commit and push to their own branch.
+- **For prompts written in other projects,** type `/create-scheduled-prompt` and what you want done in Claude Code there, or give Claude the [prompt template](PROMPT_TEMPLATE.md). To install the command, run `mkdir -p ~/.claude/skills && ln -s "$PWD/skills/create-scheduled-prompt" ~/.claude/skills/` once in this repository. It covers tasks that decide for themselves, and commit and push to their own branch.
 - Everything you type is kept on the device at once. A cloud draft also syncs a few seconds after you stop typing. The line above the prompt always says which of the two has happened. Changes to a task that is already queued are only saved when you press **Save changes**.
 - If the same task was changed on another device, nothing is overwritten. You choose which version to keep.
 - These placeholders are filled in when the task starts: `{{project_name}}`, `{{project_path}}`, `{{task_title}}`, `{{previous_task_result}}`, `{{current_date}}`.
