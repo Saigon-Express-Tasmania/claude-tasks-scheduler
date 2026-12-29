@@ -10,6 +10,7 @@ import logging
 import os
 import random
 import signal
+import threading
 import time
 from datetime import datetime
 
@@ -18,9 +19,9 @@ from .api import AccessRevoked, ApiError, LoginRejected, Offline, StaleLease, Su
 from .claude_cli import ClaudeCli, ClaudeMissing
 from .config import Config, Credentials
 from .executor import Run, stop_group
-from .metrics import Metrics, process_start_time
+from .metrics import MACOS, Metrics, process_start_time
 from .notify import Notifier
-from .paths import allowed_paths
+from .paths import allowed_paths, open_project_folders
 from .redact import Redactor
 from .store import Store
 
@@ -60,6 +61,9 @@ class Daemon:
             loop.add_signal_handler(name, self.stop)
         log.info("Worker %s started with %s", __version__, "full access to every directory" if self.config.full_access
                  else f"{len(self.config.projects)} allowlisted project directories")
+        if MACOS:
+            # A thread of its own, because it waits for as long as macOS shows a question.
+            threading.Thread(target=open_project_folders, args=(self.config,), daemon=True).start()
         await self.recover()
         loops = [asyncio.create_task(self._forever(step)) for step in (self._heartbeat, self._work, self._upload_logs, self._maintain)]
         try:

@@ -1,10 +1,12 @@
 # Worker setup
 
-The worker runs on each computer that has your projects. It is a systemd user service: it runs as you, never as root, and opens no network port.
+The worker runs on each computer that has your projects. It is a systemd user service, or a LaunchAgent on macOS: it runs as you, never as root, and opens no network port.
+
+This page describes Ubuntu. On a Mac, read [macOS](#macos) first: the installer is the same, but the service commands differ.
 
 ## Before you start
 
-- Ubuntu 24.04 or later, with Python 3.12 or later and Git
+- Ubuntu 24.04 or later, or macOS, with Python 3.12 or later and Git
 - [Claude Code](https://code.claude.com/docs/en/setup), logged in on this computer. Check it with:
 
 ```bash
@@ -41,6 +43,35 @@ ok      Heartbeat accepted. Machine "Studio PC" is active
 ok      1 allowlisted project directories
 Everything is ready.
 ```
+
+## macOS
+
+Python and Git come from [Homebrew](https://brew.sh) (`brew install python git`) or from python.org and `xcode-select --install`. Then run the same installer in Terminal, while logged in on the Mac's own screen:
+
+```bash
+./scripts/install-worker.sh --project ~/games/space-miner
+```
+
+This puts **Start Claude worker** and **Stop Claude worker** on your desktop. They are links to two small apps in `~/Applications`. Stopping asks first if a task is running.
+
+```bash
+./scripts/worker-control.sh icons
+```
+
+Wherever this documentation uses `systemctl` or `journalctl`, use these commands instead:
+
+| | |
+| --- | --- |
+| Start, stop, restart | `./scripts/worker-control.sh start` (or `stop`, `restart`) |
+| Status | `claude-scheduler-worker status` |
+| Logs | `tail -f ~/.local/state/claude-scheduler/worker.log` |
+
+What is different on a Mac:
+
+- **The worker starts when you log in**, not at boot. After a restart, somebody has to log in. A worker that you stopped also starts again at the next login.
+- **Folder access.** macOS asks once whether Python may open Documents, Desktop, Downloads or an external disk. The worker opens the allowed directories when it starts, so that the question appears while you are there. Choose **Allow**. After an update of Python, macOS may ask again.
+- **Sleep.** Turn on **System Settings > Energy > Prevent automatic sleeping when the display is off**, or run `sudo pmset -c sleep 0`. A closed MacBook still sleeps.
+- There is no equivalent of `NoNewPrivileges`. See [Security](SECURITY.md#permission-profiles).
 
 ## Allow projects
 

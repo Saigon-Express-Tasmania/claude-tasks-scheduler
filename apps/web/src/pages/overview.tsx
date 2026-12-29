@@ -30,7 +30,7 @@ export default function Overview() {
 
 const FirstSteps = () => (
   <Empty title="Connect your first machine" action={<Button asChild><Link to="/machines">Go to machines</Link></Button>}>
-    Register the Ubuntu computer that runs Claude Code, then add a project directory and write your first prompts.
+    Register the computer that runs Claude Code, then add a project directory and write your first prompts.
   </Empty>
 )
 
