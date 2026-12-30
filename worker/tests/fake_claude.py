@@ -71,7 +71,8 @@ def main():
         return print(HELP)
     if args == ["auth", "status"]:
         out = bool(os.environ.get("FAKE_CLAUDE_LOGGED_OUT"))
-        print(json.dumps({"loggedIn": not out, "authMethod": "none" if out else "claude.ai"}))
+        print(json.dumps({"loggedIn": not out, "authMethod": "none" if out else "claude.ai",
+                          **({} if out else {"email": os.environ.get("FAKE_CLAUDE_ACCOUNT", "first@example.com"), "orgId": "org-1"})}))
         sys.exit(1 if out else 0)
 
     options = parse(args)

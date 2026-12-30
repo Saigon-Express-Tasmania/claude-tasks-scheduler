@@ -1,11 +1,11 @@
-import { Ban, CalendarClock, Copy, Ellipsis, FileDown, FilePen, ListPlus, Play, RotateCcw, RotateCw, SkipForward, Trash2, Undo2 } from 'lucide-react'
+import { Ban, CalendarClock, Copy, Ellipsis, FileDown, FilePen, ListPlus, Play, Zap, RotateCcw, RotateCw, SkipForward, Trash2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { deleteRow, isAsking, queryClient, rpc, unwrap, useAction } from '@/lib/query'
 import { download, fileName, toMarkdown } from '@/lib/markdown-import'
 import { supabase } from '@/lib/supabase'
 import { ATTENTION, WAITING } from '@/lib/task-groups'
-import type { TaskStatus, TaskSummary } from '@/lib/types'
+import type { FailureClass, TaskStatus, TaskSummary } from '@/lib/types'
 import { useConfirm } from './confirm'
 import { ScheduleDialog } from './schedule-dialog'
 import { Button } from './ui/button'
@@ -20,6 +20,8 @@ export const can = {
   queue: (s: TaskStatus, runNow = false) => ['draft', 'scheduled', ...REOPENABLE].includes(s) || (s === 'queued' && runNow),
   schedule: (s: TaskStatus) => ['draft', 'scheduled', 'queued', ...REOPENABLE].includes(s),
   retry: (s: TaskStatus) => [...ATTENTION, ...REOPENABLE, 'retry_wait'].includes(s),
+  /** `limited`: the machine is waiting for a limit, which also holds tasks that have not hit it themselves. */
+  ignoreLimit: (s: TaskStatus, failure?: FailureClass | null, limited = false) => (s === 'retry_wait' && failure === 'rate_limited') || (s === 'queued' && limited),
   skip: (s: TaskStatus) => [...ATTENTION, ...WAITING, 'draft'].includes(s),
   cancel: (s: TaskStatus) => s === 'running' || WAITING.includes(s),
   edit: (s: TaskStatus) => s !== 'running' && s !== 'completed',
@@ -44,6 +46,7 @@ export function useTaskActions(task: TaskSummary) {
     task.queue_id ? 'Queued. It waits for its turn, and until the queue is started.' : 'Queued. It waits until its project is free, and for quiet hours to end.')
   const schedule = useAction((at: string) => rpc('queue_task', { ...id, p_scheduled_at: at }), 'Scheduled')
   const retry = useAction((fresh: boolean) => rpc('retry_task', { ...id, p_fresh: fresh }), 'Queued for another attempt')
+  const ignoreLimit = useAction(() => rpc('ignore_usage_limit', id), 'Queued without waiting for the limit. If it still applies, the task waits again.')
   const skip = useAction(() => rpc('skip_task', id), 'Skipped')
   const cancel = useAction(() => rpc<string>('cancel_task', id),
     (result) => result === 'cancel_requested' ? 'Cancellation requested. The machine picks it up within seconds if it is online.' : 'Cancelled')
@@ -52,13 +55,14 @@ export function useTaskActions(task: TaskSummary) {
   const remove = useAction(() => deleteRow('tasks', task.id), 'Deleted')
 
   return {
-    pending: [run, queue, schedule, retry, skip, cancel, toDraft, duplicate, remove].some((m) => m.isPending),
+    pending: [run, queue, schedule, retry, ignoreLimit, skip, cancel, toDraft, duplicate, remove].some((m) => m.isPending),
     queue: () => queue.mutate(),
     schedule: (at: string) => schedule.mutate(at),
     async retry(fresh = false) {
       const warning = retryWarning([task])
       if (!warning || await confirm({ ...warning, action: 'Retry anyway' })) retry.mutate(fresh)
     },
+    ignoreLimit: () => ignoreLimit.mutate(),
     toDraft: () => toDraft.mutate(),
     async run() {
       if (task.queue_id && !await confirm({
@@ -103,6 +107,7 @@ export function TaskMenu({ task, onDeleted }: { task: TaskSummary; onDeleted?: (
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${task.title}`} disabled={actions.pending}><Ellipsis /></Button></DropdownMenuTrigger>
         <DropdownMenuContent>
           {can.run(s) && <DropdownMenuItem onSelect={actions.run}><Play />Run now</DropdownMenuItem>}
+          {can.ignoreLimit(s, task.failure_class) && <DropdownMenuItem onSelect={actions.ignoreLimit}><Zap />Ignore limit and retry</DropdownMenuItem>}
           {can.queue(s, task.run_now) && <DropdownMenuItem onSelect={actions.queue}><ListPlus />Queue</DropdownMenuItem>}
           {can.schedule(s) && <DropdownMenuItem onSelect={() => setScheduling(true)}><CalendarClock />Schedule</DropdownMenuItem>}
           {can.retry(s) && <DropdownMenuItem onSelect={() => actions.retry()}><RotateCw />Retry</DropdownMenuItem>}

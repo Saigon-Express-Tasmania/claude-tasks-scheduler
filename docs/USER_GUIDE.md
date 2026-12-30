@@ -94,7 +94,7 @@ The records stay in the database, but the dashboard cannot bring them back. To r
 update public.tasks set archived_at = null where archived_at > '2026-01-31 18:00+00';
 ```
 
-**Usage limits:** the task waits until the time that Claude Code names, or for the times set in **Settings**. It then continues the same session.
+**Usage limits:** the task waits until the time that Claude Code names, or for the times set in **Settings**. It then continues the same session. If you log in to another Claude account on that computer (`claude auth login`), the worker notices within about a minute and continues at once. To try earlier, choose **Ignore limit and retry** on the task, in its menu or for selected tasks, or **Try now** on the queue's page. This ends the wait for the whole computer, so other tasks that are ready may start too. If the limit still applies, the task waits again. A plain **Retry** or **Run now** does not ignore the limit.
 
 ## Questions from Claude
 

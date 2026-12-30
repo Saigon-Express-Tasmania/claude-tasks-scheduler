@@ -60,6 +60,18 @@ class Store:
                             (job["attempt_id"], job["task_id"], job["lease_token"], json.dumps(job), time.time()))
             self.new_claim_id()
 
+    # --- the Claude account whose usage limit was reached ---
+
+    def limited_account(self) -> str | None:
+        row = self.db.execute("select value from meta where key = 'limited_account'").fetchone()
+        return row["value"] if row else None
+
+    def set_limited_account(self, account: str | None) -> None:
+        if account is None:
+            self.db.execute("delete from meta where key = 'limited_account'")
+        else:
+            self.db.execute("insert or replace into meta values ('limited_account', ?)", (account,))
+
     # --- attempts ---
 
     def mark_launched(self, attempt_id: str, pid: int, pid_started: str, log_path: str) -> None:

@@ -48,7 +48,7 @@ If a task goes on without an answer, a trigger closes its open questions.
 | Local state lost | The next heartbeat lists no running attempts, so the database marks them as interrupted |
 | Marked interrupted, revoked or cancelled in the dashboard | The token is no longer valid. The worker stops Claude Code at its next request. |
 
-Failures fall into seven classes. Only `transient` and `rate_limited` are retried automatically, or any class with the queue policy "retry". `authentication_required` pauses the whole machine, because every further task would fail too. A usage limit pauses the queue until the reset time that Claude Code reported. Only if there is none, the configured waiting times apply.
+Failures fall into seven classes. Only `transient` and `rate_limited` are retried automatically, or any class with the queue policy "retry". `authentication_required` pauses the whole machine, because every further task would fail too. A usage limit pauses the queue until the reset time that Claude Code reported. Only if there is none, the configured waiting times apply. The worker keeps a fingerprint of the account that reached the limit, only on its own computer. When `claude auth status` names another account, it calls `report_claude_account_changed`, which lifts the wait for that machine.
 
 ## Polling
 

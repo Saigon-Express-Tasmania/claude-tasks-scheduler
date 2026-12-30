@@ -196,6 +196,27 @@ async def test_usage_limit_waits_and_resumes_the_same_session(machine):
     assert "--resume" not in first["options"]
 
 
+async def test_another_claude_account_ends_the_usage_limit(machine, monkeypatch):
+    resets = int((datetime.now(UTC) + timedelta(hours=3)).timestamp())
+    queue, (task,) = machine.queue(f"FAKE: once usage_limit {resets}")
+    machine.start()
+    await machine.until_status(task, "retry_wait")
+    await machine.stop()
+    machine.start()  # the worker remembers the account across a restart
+    beat = machine.owner.row("workers", machine.worker_id)["last_heartbeat_at"]
+    for _ in range(3):  # the same account keeps waiting
+        beat = await machine.until(lambda: (b := machine.owner.row("workers", machine.worker_id)["last_heartbeat_at"]) != beat and b,
+                                   message="a heartbeat")
+    assert machine.owner.status(task) == "retry_wait" and len(machine.calls()) == 1
+    session = machine.owner.row("tasks", task)["claude_session_id"]
+    monkeypatch.setenv("FAKE_CLAUDE_ACCOUNT", "second@example.com")
+    await machine.until_status(task, "completed")
+    first, second = machine.calls()
+    assert second["options"]["--resume"] == session
+    assert machine.owner.row("workers", machine.worker_id)["usage_limited_until"] is None
+    assert machine.daemon.store.limited_account() is None
+
+
 async def test_transient_error_retries_automatically(machine):
     task = machine.run_task("FAKE: once overloaded")
     machine.start()

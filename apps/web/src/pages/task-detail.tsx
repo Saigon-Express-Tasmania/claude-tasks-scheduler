@@ -1,4 +1,4 @@
-import { Ban, ChevronDown, FilePen, MessageCircleQuestionMark, Pencil, Play, RotateCw, SkipForward } from 'lucide-react'
+import { Ban, ChevronDown, FilePen, MessageCircleQuestionMark, Pencil, Play, RotateCw, SkipForward, Zap } from 'lucide-react'
 import { type ReactNode, Suspense, lazy, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Empty, Facts, Loaded, Loading, Notice, Page, Section, TITLE } from '@/components/common'
@@ -52,6 +52,7 @@ function Detail({ task }: { task: Task }) {
   const [tab, setTab] = useState<'log' | 'result' | 'prompt' | 'changes' | 'questions'>(task.status === 'completed' ? 'result' : task.attempt_count ? 'log' : 'prompt')
   const keep = useTaskField(task, 'keep_logs')
   const editable = can.edit(task.status)
+  const limited = can.ignoreLimit(task.status, task.failure_class, Boolean(worker?.usage_limited_until && Date.parse(worker.usage_limited_until) > now))
 
   return (
     <Page title={task.title} heading={editable && <Title task={task} />} back={queue ? { to: `/queues/${queue.id}`, label: queue.name } : { to: '/tasks', label: 'Tasks' }}
@@ -67,7 +68,8 @@ function Detail({ task }: { task: Task }) {
         {/* Without an answer, a retry stays possible in the menu. */}
         {open.length > 0 ? <Button onClick={() => answer(open[0])}><MessageCircleQuestionMark />Answer</Button>
           : ['failed', 'blocked', 'interrupted', 'cancelled', 'skipped'].includes(task.status) && <Button disabled={actions.pending} onClick={() => actions.retry()}><RotateCw />Retry</Button>}
-        {can.run(task.status) && <Button disabled={actions.pending} onClick={actions.run}><Play />Run now</Button>}
+        {limited ? <Button disabled={actions.pending} onClick={actions.ignoreLimit}><Zap />{task.status === 'queued' ? 'Ignore limit' : 'Ignore limit and retry'}</Button>
+          : can.run(task.status) && <Button disabled={actions.pending} onClick={actions.run}><Play />Run now</Button>}
         {running && !task.cancel_requested_at && <Button variant="destructive" disabled={actions.pending} onClick={actions.cancel}><Ban />Stop task</Button>}
         <TaskMenu task={task} onDeleted={() => navigate('/tasks')} />
       </>}>

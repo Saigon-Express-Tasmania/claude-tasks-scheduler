@@ -60,6 +60,25 @@ test('an edit made elsewhere is not overwritten silently', async ({ page, owner,
   await other.context().close()
 })
 
+test('a usage limit can be ignored from the task and from the list', async ({ page, owner, machine }) => {
+  const { rpc, project } = await setUpProject(owner, machine)
+  await machine.start()
+  const reset = Math.floor(Date.now() / 1000) + 3 * 3600
+  const task = await addTask(owner, project, 'Long level', `FAKE: usage_limit ${reset}`)
+  await rpc('run_task_now', { p_task_id: task })
+  await login(page, owner, `/tasks/${task}`)
+  const ignore = page.getByRole('button', { name: 'Ignore limit and retry' })
+  await ignore.click()
+  await expect(page.getByText(/If it still applies, the task waits again/)).toBeVisible()
+  await expect.poll(() => machine.calls().length).toBe(2)
+  await expect(ignore).toBeVisible() // the limit still applied
+  await sql(`update public.tasks set prompt = 'Finish it' where id = $1`, task)
+  await page.goto('/tasks')
+  await page.getByRole('button', { name: 'Actions for Long level' }).click()
+  await page.getByRole('menuitem', { name: 'Ignore limit and retry' }).click()
+  await expect.poll(async () => (await sql('select status from public.tasks where id = $1', task))[0].status).toBe('completed')
+})
+
 test('a cancellation is shown as delivered only when it was', async ({ page, owner, machine }) => {
   const { rpc, project } = await setUpProject(owner, machine)
   await machine.start()

@@ -1,11 +1,11 @@
-import { Archive, ArchiveRestore, Ban, CalendarClock, Copy, ListPlus, Pause, Play, Repeat, RotateCcw, RotateCw, SkipForward, Trash2, Undo2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Ban, CalendarClock, Copy, ListPlus, Pause, Play, Repeat, RotateCcw, RotateCw, SkipForward, Trash2, Undo2, Zap } from 'lucide-react'
 import { deleteRow, rpc, updateRow } from '@/lib/query'
 import { FINISHED, WAITING } from '@/lib/task-groups'
 import type { Project, QueueOverview, TaskSummary, Template, Worker } from '@/lib/types'
 import type { BulkAction } from './selection'
 import { can, retryWarning } from './task-actions'
 
-export type TaskItem = Pick<TaskSummary, 'id' | 'title' | 'status'> & Partial<Pick<TaskSummary, 'position' | 'cancel_requested_at'>>
+export type TaskItem = Pick<TaskSummary, 'id' | 'title' | 'status'> & Partial<Pick<TaskSummary, 'position' | 'cancel_requested_at' | 'failure_class'>>
 export type QueueItem = Pick<QueueOverview, 'id' | 'name' | 'status' | 'scheduled_at' | 'total' | 'drafts' | 'pending' | 'running'>
 
 export const ARCHIVE_NOTE = 'Archived tasks disappear from every list, count and history, and the dashboard cannot bring them back. Their records stay in the database.'
@@ -22,6 +22,8 @@ export const TASK_ACTIONS: BulkAction<TaskItem>[] = [
   tasks({ label: 'Run now', icon: Play, can: (t) => can.run(t.status), run: (t) => rpc('run_task_now', { p_task_id: t.id }),
     done: (n) => `Queued ${n} to run now. The machine starts them as soon as their project is free.`,
     ask: (n) => ({ title: `Run ${n} now?`, description: 'This ignores the order and schedule of queues, and quiet hours. Explicit dependencies still apply, and each project runs one task at a time.' }) }),
+  tasks({ label: 'Ignore limit and retry', icon: Zap, can: (t) => can.ignoreLimit(t.status, t.failure_class), run: (t) => rpc('ignore_usage_limit', { p_task_id: t.id }),
+    done: (n) => `Queued ${n} without waiting for the limit. If it still applies, they wait again.` }),
   tasks({ label: 'Queue', icon: ListPlus, can: (t) => t.status === 'draft', run: (t) => rpc('queue_task', { p_task_id: t.id, p_scheduled_at: null }),
     done: (n) => `Queued ${n}. In a queue they wait for their turn, and until the queue is started.` }),
   tasks({ label: 'Schedule', icon: CalendarClock, schedule: true, can: (t) => can.schedule(t.status), run: (t, at) => rpc('queue_task', { p_task_id: t.id, p_scheduled_at: at }), done: (n) => `Scheduled ${n}` }),

@@ -526,6 +526,60 @@ def test_usage_limit_holds_and_releases_every_queue(setup):
     assert claim(worker)["task"] and claim(worker)["task"]
 
 
+def test_owner_ignores_the_usage_limit_for_one_task(setup):
+    owner, worker_id, worker, project = setup
+    queue = owner.queue(project)
+    task, following = owner.tasks(project, queue, 2)
+    owner.api.rpc("start_queue", p_queue_id=queue)
+    fail(worker, claim(worker)["task"], "rate_limited", retry_at="2999-01-01T00:00:00Z", claude_session_id="session-abc")
+    with pytest.raises(RpcError):
+        worker.rpc("ignore_usage_limit", p_task_id=task)
+    with pytest.raises(RpcError):
+        Owner(owner.stack).api.rpc("ignore_usage_limit", p_task_id=task)
+    assert claim(worker)["reason"] == "usage_limited"
+
+    assert owner.api.rpc("ignore_usage_limit", p_task_id=task) == "queued"
+    job = claim(worker)["task"]
+    assert (job["task_id"], job["retry_session_id"]) == (task, "session-abc")
+    with pytest.raises(RpcError):  # it is running
+        owner.api.rpc("ignore_usage_limit", p_task_id=task)
+
+    # The limit still applies: the task waits again. A plain retry leaves the machine waiting.
+    fail(worker, job, "rate_limited", retry_at="2999-01-01T00:00:00Z")
+    assert owner.row("queues", queue)["pause_reason"] == "usage_limit"
+    owner.api.rpc("retry_task", p_task_id=task)
+    assert claim(worker)["reason"] == "usage_limited"
+    owner.api.rpc("pause_queue", p_queue_id=queue)
+    assert owner.api.rpc("ignore_usage_limit", p_task_id=task) == "queued"
+    assert owner.row("queues", queue)["pause_reason"] == "manual" and claim(worker)["task"] is None
+    owner.api.rpc("resume_queue", p_queue_id=queue)
+    fail(worker, claim(worker)["task"], "transient")
+    with pytest.raises(RpcError):  # waiting for something else
+        owner.api.rpc("ignore_usage_limit", p_task_id=task)
+
+
+def test_another_claude_account_lifts_only_the_usage_limit(setup):
+    owner, worker_id, worker, project = setup
+    limited, paused = owner.queue(project), owner.queue(owner.project(worker_id, local_path="/srv/other"))
+    task = owner.task(project, limited)
+    owner.task(owner.row("queues", paused)["project_id"], paused)
+    owner.api.rpc("start_queue", p_queue_id=limited)
+    fail(worker, claim(worker)["task"], "rate_limited", retry_at="2999-01-01T00:00:00Z")
+    owner.api.rpc("start_queue", p_queue_id=paused)
+    owner.api.rpc("pause_queue", p_queue_id=paused)
+
+    _, other = owner.worker()  # another computer has its own account
+    assert other.rpc("report_claude_account_changed") == {"tasks": 0, "queues": 0}
+    assert claim(worker)["reason"] == "usage_limited"
+
+    assert worker.rpc("report_claude_account_changed") == {"tasks": 1, "queues": 1}
+    assert owner.row("queues", limited)["status"] == "active"
+    assert owner.row("queues", paused)["pause_reason"] == "manual"
+    assert claim(worker)["task"]["task_id"] == task
+    with pytest.raises(RpcError):
+        owner.api.rpc("report_claude_account_changed")
+
+
 def test_repeated_claim_returns_the_same_attempt(setup):
     owner, _, worker, project = setup
     for task in owner.tasks(project, None, 2):

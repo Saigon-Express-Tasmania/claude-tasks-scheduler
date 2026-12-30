@@ -5,6 +5,7 @@ deciding what the outcome means."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -88,14 +89,23 @@ class ClaudeCli:
 
     async def logged_in(self) -> bool | None:
         """None when this version cannot tell."""
+        return (await self.login())[0]
+
+    async def login(self) -> tuple[bool | None, str | None]:
+        """Whether Claude Code is logged in, and a fingerprint of the account.
+        Either is None when this version cannot tell."""
         code, out = await self._run("auth", "status")
-        if code == 0:
-            return True
         try:
             status = json.loads(out)
         except ValueError:
-            return None
-        return False if status.get("loggedIn") is False or status.get("authMethod") == "none" else None
+            status = None
+        if not isinstance(status, dict):
+            status = {}
+        if code == 0:
+            # One person can have several organizations, each with its own limit.
+            identity = [status.get("email"), status.get("orgId")]
+            return True, hashlib.sha256(json.dumps(identity).encode()).hexdigest() if any(identity) else None
+        return False if status.get("loggedIn") is False or status.get("authMethod") == "none" else None, None
 
     def arguments(self, job: dict, config: Config, resume: str | None) -> tuple[list[str], list[str]]:
         """The argument list (never a shell string) and notices about ignored settings.

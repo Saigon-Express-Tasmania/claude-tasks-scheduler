@@ -200,7 +200,28 @@ class Daemon:
             self._notify(f"♻️ {reply['lost_attempts']} execution(s) were lost in a restart and need inspection.")
         for run, _ in list(self.runs.values()):
             await self._renew(run)
+        await self._check_account()
         return self.config.heartbeat_seconds
+
+    async def _check_account(self) -> None:
+        """A usage limit ends early when the owner logs in to another Claude account."""
+        limited = self.store.limited_account()
+        if limited is None:
+            return
+        try:
+            _, account = await self.claude.login()
+        except ClaudeMissing:
+            return
+        if account is None or account == limited:
+            return
+        async with self._sync_lock:
+            # The limit has to reach the cloud before it can be lifted there.
+            if self.store.pending_results() or self.store.limited_account() != limited:
+                return
+            lifted = await self.client.rpc("report_claude_account_changed")
+            self.store.set_limited_account(None)
+        log.info("Another Claude account is logged in. The usage limit no longer applies to %s waiting task(s).", lifted["tasks"])
+        self._wake.set()
 
     async def _renew(self, run: Run) -> None:
         try:

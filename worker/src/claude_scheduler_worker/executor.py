@@ -139,6 +139,7 @@ class Run:
         self._git: dict | None = None
         self._tests: dict | None = None
         self._exit_code: int | None = None
+        self._account: str | None = None
         self._started = time.monotonic()
 
     def abort(self, reason: str) -> None:
@@ -179,7 +180,8 @@ class Run:
                                                   f"Add it to test_commands in {self.config.config_dir / 'config.toml'}.")
         try:
             await self.claude.detect()
-            if await self.claude.logged_in() is False:
+            logged_in, self._account = await self.claude.login()
+            if logged_in is False:
                 return Verdict("authentication_required", "Claude Code is not logged in on this machine. Run `claude auth login` there.")
             self._git = await gitops.prepare(path, job["git_checkpoint"], job["git_commit"], job["title"], job["task_id"])
             if self._git and self._git.get("task_branch"):
@@ -344,6 +346,8 @@ class Run:
             kind = "fail"
             payload |= {"failure_class": verdict.failure_class, "failure_reason": redact(verdict.reason)[:4000],
                         "retry_at": verdict.retry_at.isoformat() if verdict.retry_at else None}
+            if verdict.failure_class == "rate_limited":
+                self.store.set_limited_account(self._account)
             if verdict.questions:
                 payload["questions"] = [
                     {**q, "question": redact(q["question"]), "header": redact(q["header"]),
